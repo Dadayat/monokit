@@ -156,6 +156,11 @@
   .vover.show{opacity:1}
   .vbox{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
   .clip{width:100%;height:100%;object-fit:contain;background:var(--bg);display:block}
+  /* програмні мультиплікаційні сцени */
+  .ascene{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom))}
+  .acap{text-align:center;font-weight:700;font-size:17px;min-height:52px;display:grid;place-items:center;margin:0}
+  .acard{border-radius:24px;overflow:hidden;background:radial-gradient(circle at 50% 30%,#3b2d86,#1a1640 75%);box-shadow:0 12px 34px rgba(0,0,0,.45)}
+  .ascene-svg{display:block;width:100%;height:auto}
   /* заставка пробудження */
   .wakestage{position:relative;width:100%;height:236px;flex:none;margin-top:2px}
   .wakestage .layer{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;transition:opacity .5s}
@@ -221,6 +226,7 @@ const Sound = (()=>{
     click(){ tone(520,.07,"triangle",.12,780); },
     pop(){ tone(700,.12,"sine",.2,160); tone(1200,.05,"square",.04,300); },
     bad(){ tone(220,.22,"sawtooth",.1,110); },
+    yawn(){ tone(330,.9,"sine",.12,150); tone(250,.9,"triangle",.05,120,.05); },
     purr(){ tone(180,.35,"sine",.08,230); tone(185,.35,"sine",.06,240,.1); },
     win(){ [523,659,784,1047].forEach((f,i)=>tone(f,.28,"triangle",.16,null,i*.11)); },
     wake(){ [392,523,659,784].forEach((f,i)=>tone(f,.22,"triangle",.12,null,i*.09)); tone(420,.4,"sine",.14,880,.45); },
@@ -338,6 +344,406 @@ function playClip(key,done,fallback){
   if(p&&p.catch) p.catch(()=>{ v.muted=true; const q=v.play(); if(q&&q.catch) q.catch(fail); });   // автоплей зі звуком заблоковано — пробуємо без звуку
 }
 
+/* ===================== ПРОГРАМНІ АНІМАЦІЇ (SVG + Web Animations API) =====================
+   Мультиплікаційні сцени, що малюються й рухаються прямо в застосунку (без відеофайлів).
+   Котик — з ваших малюнків: голова, хвіст і лапа вирізані з sleep_cat.png і рухаються окремо;
+   очі, позіхання та додаткові деталі домальовані в тому ж стилі. */
+const SVGNS="http://www.w3.org/2000/svg";
+function sv(tag,attrs={},kids=[]){ const e=document.createElementNS(SVGNS,tag);
+  for(const[k,v]of Object.entries(attrs)){ if(k==="text") e.textContent=v; else e.setAttribute(k,v); }
+  [].concat(kids).forEach(c=>c!=null&&e.append(c)); return e; }
+/* Один трек = одна анімація на елемент з багатьма ключовими кадрами (інакше пізніші анімації затирають ранні). */
+function makeTL(T){
+  const list=[];
+  return {
+    T, list,
+    track(el,steps){                                  // steps: [[мс, {css-властивості}, easing?], ...]
+      const kf=steps.map(([t,p,e])=>Object.assign({offset:Math.min(1,t/T)},p,e?{easing:e}:{}));
+      if(kf[0].offset>0) kf.unshift(Object.assign({},kf[0],{offset:0}));
+      if(kf[kf.length-1].offset<1) kf.push(Object.assign({},kf[kf.length-1],{offset:1}));
+      const a=el.animate(kf,{duration:T,fill:"both",easing:"linear"}); a.pause(); list.push(a); return a; },
+    play(){ list.forEach(a=>a.play()); },
+    seek(t){ list.forEach(a=>{ a.pause(); a.currentTime=t; }); },
+    time(){ return list.length?list[0].currentTime:0; },
+    cancel(){ list.forEach(a=>{ try{a.cancel();}catch(e){} }); }
+  };
+}
+const EASE="cubic-bezier(.45,.05,.35,1)";
+const ORG=(x,y)=>`transform-origin:${x}px ${y}px`;
+
+/* ---------- АНІМАЦІЯ 1: котик прокидається (малюнок sleep_cat.png, 784×517) ---------- */
+function buildWake(box,name){
+  const T=8200, tl=makeTL(T);
+  const IMG=CONFIG.cat.sleep||"sleep_cat.png";
+  const poly=a=>a.map(p=>p.join(",")).join(" ");
+  const HEAD=[[444,136],[460,110],[488,90],[518,60],[534,26],[558,32],[584,70],[606,90],[640,102],[660,116],[724,124],[730,148],[694,198],[688,222],[670,234],[600,228],[540,226],[500,228],[484,230],[448,200]];
+  const TAIL=[[86,156],[150,158],[196,186],[226,198],[226,262],[200,298],[124,300],[56,268],[58,210]];
+  const PAW=[[556,236],[610,236],[656,242],[686,260],[690,292],[676,318],[640,326],[600,324],[570,320],[550,298],[546,262]];
+  const svg=sv("svg",{viewBox:"0 0 784 517",class:"ascene-svg","aria-hidden":"true"});
+  const defs=sv("defs",{},[
+    sv("clipPath",{id:"w-cHead"},[sv("polygon",{points:poly(HEAD)})]),
+    sv("clipPath",{id:"w-cTail"},[sv("polygon",{points:poly(TAIL)})]),
+    sv("clipPath",{id:"w-cPaw"},[sv("polygon",{points:poly(PAW)})]),
+    sv("mask",{id:"w-mBody"},[
+      sv("rect",{x:0,y:0,width:784,height:517,fill:"#fff"}),
+      sv("polygon",{points:poly(HEAD),fill:"#000",stroke:"#fff","stroke-width":3}), sv("polygon",{points:poly(TAIL),fill:"#000",stroke:"#fff","stroke-width":3}), sv("polygon",{points:poly(PAW),fill:"#000",stroke:"#fff","stroke-width":3})])
+  ]);
+  const image=()=>sv("image",{href:IMG,x:0,y:0,width:784,height:517});
+
+  /* тло: світанкове сяйво */
+  const glow=sv("ellipse",{cx:520,cy:230,rx:380,ry:300,fill:"url(#w-glow)",opacity:0});
+  defs.append(sv("radialGradient",{id:"w-glow"},[sv("stop",{offset:"0","stop-color":"#ffc857","stop-opacity":".55"}),sv("stop",{offset:"1","stop-color":"#ffc857","stop-opacity":"0"})]));
+
+  /* тіло (все, що не рухається) + «латка» під лапою, щоб не було дірки */
+  const base=sv("g",{mask:"url(#w-mBody)"},[image()]);
+  const pawPatch=sv("g",{"clip-path":"url(#w-cPaw)"},[sv("rect",{x:540,y:230,width:62,height:40,fill:"#fff"}),sv("path",{d:"M546 276 L690 288 L690 334 L546 334 Z",fill:"#E8794A"}),sv("path",{d:"M546 276 L690 288 L690 300 L546 290 Z",fill:"#B5583A"})]);
+  const foreArm=sv("g",{style:ORG(556,268)},[sv("rect",{x:540,y:246,width:84,height:40,rx:20,fill:"#fff",stroke:"#000","stroke-width":7})]);
+  const tail=sv("g",{style:ORG(223,248)},[sv("g",{"clip-path":"url(#w-cTail)"},[image()])]);
+  const paw=sv("g",{style:ORG(556,268)},[sv("g",{"clip-path":"url(#w-cPaw)"},[image()])]);
+
+  /* голова + домальовані очі й рот */
+  const eye=(cx,cy,rot,rx,ry)=>{
+    const lid=sv("g",{style:ORG(0,0)},[
+      sv("ellipse",{cx:0,cy:0,rx:rx,ry:ry,fill:"#fff",stroke:"#000","stroke-width":5}),
+      sv("circle",{class:"pupil",cx:0,cy:3,r:ry*.62,fill:"#000"}),
+      sv("path",{d:`M${-rx-2} 2 Q0 ${-ry*1.7} ${rx+2} 2`,fill:"none",stroke:"#000","stroke-width":7,"stroke-linecap":"round"})]);
+    const patch=sv("ellipse",{cx:0,cy:0,rx:rx+16,ry:ry+16,fill:"#fff"});
+    return {g:sv("g",{transform:`translate(${cx} ${cy}) rotate(${rot})`},[patch,lid]),lid,patch};
+  };
+  const eL=eye(530,160,36,26,16), eR=eye(620,207,12,24,15);
+  const mouthPatch=sv("rect",{x:508,y:205,width:62,height:34,fill:"#fff",opacity:0});
+  const mouth=sv("g",{style:ORG(546,226),opacity:0},[
+    sv("ellipse",{cx:546,cy:226,rx:21,ry:23,fill:"#3a1020",stroke:"#000","stroke-width":6}),
+    sv("ellipse",{cx:546,cy:238,rx:13,ry:9,fill:"#e97b9b"})]);
+  const head=sv("g",{style:ORG(520,222)},[sv("g",{"clip-path":"url(#w-cHead)"},[image()]),eL.patch&&eL.g,eR.g,mouthPatch,mouth]);
+  /* під головою — біла «шия», щоб при нахилі не було прозорої дірки */
+  const neck=sv("ellipse",{cx:470,cy:200,rx:42,ry:44,fill:"#fff"});
+
+  /* Z-ки сну */
+  const zs=[["Z",640,90,34],["z",668,60,26],["z",690,38,20]].map(([t,x,y,s])=>sv("text",{x,y,"font-size":s,"font-weight":800,fill:"#8b7cf6","font-family":"Arial",text:t,opacity:0,style:ORG(x,y)}));
+
+  svg.append(defs,glow,sv("ellipse",{cx:400,cy:470,rx:340,ry:24,fill:"#000",opacity:.28}),base,pawPatch,tail,foreArm,paw,neck,head,...zs);
+  box.append(svg);
+
+  /* ---------- РЕЖИСУРА (мс) ---------- */
+  const sq=(o)=>({transform:`scaleY(${o})`});
+  // дихання (Z-ки сплять, тіло ледь рухається) — на голові та хвості, база статична
+  const breath=(el,amp,per,t0,t1)=>{ const s=[]; for(let t=t0;t<=t1;t+=per){ s.push([t,{transform:`translate(0px,${((t-t0)/per)%2?amp:0}px) rotate(0deg)`},EASE]); } return s; };
+
+  // ГОЛОВА: сонне зітхання → ворушіння → підйом при позіханні → назад → прокинувся
+  tl.track(head,[
+    [0,{transform:"rotate(0deg) translate(0px,0px)"},EASE],[900,{transform:"rotate(0deg) translate(0px,2px)"},EASE],[1800,{transform:"rotate(0deg) translate(0px,0px)"},EASE],
+    [2300,{transform:"rotate(-2.5deg) translate(0px,0px)"},EASE],[2700,{transform:"rotate(2deg) translate(0px,1px)"},EASE],[3100,{transform:"rotate(-1deg) translate(0px,0px)"},EASE],
+    [3900,{transform:"rotate(-13deg) translate(-4px,-8px)"},EASE],[5200,{transform:"rotate(-17deg) translate(-6px,-12px)"},EASE],
+    [6300,{transform:"rotate(2deg) translate(0px,0px)"},EASE],[6800,{transform:"rotate(1deg) translate(0px,0px)"},EASE],[7400,{transform:"rotate(0deg) translate(0px,1px)"},EASE],[8200,{transform:"rotate(0deg) translate(0px,0px)"}]]);
+
+  // ОЧІ: ліве відкривається 3000→3500, праве 3600→4100; під час позіхання примружуються; потім широко
+  const L=(o)=>({transform:`scaleY(${o})`});
+  tl.track(eL.lid,[[0,L(.06)],[3000,L(.06),EASE],[3500,L(1),EASE],[4300,L(1),EASE],[4600,L(.22),EASE],[5700,L(.22),EASE],[6100,L(1),EASE],[7500,L(1),EASE],[7620,L(.1),EASE],[7760,L(1)]]);
+  tl.track(eR.lid,[[0,L(.06)],[3600,L(.06),EASE],[4100,L(1),EASE],[4300,L(1),EASE],[4600,L(.22),EASE],[5700,L(.22),EASE],[6100,L(1),EASE],[7500,L(1),EASE],[7620,L(.1),EASE],[7760,L(1)]]);
+  // «латки» поверх заплющених очей з’являються разом із відкриттям
+  const OP=(o)=>({opacity:o});
+  tl.track(eL.patch,[[0,OP(0)],[2980,OP(0)],[3050,OP(1)]]);  tl.track(eR.patch,[[0,OP(0)],[3580,OP(0)],[3650,OP(1)]]);
+  tl.track(eL.g,[[0,OP(0)],[2990,OP(0)],[3050,OP(1)]]);      tl.track(eR.g,[[0,OP(0)],[3590,OP(0)],[3650,OP(1)]]);
+  // зіниці: дивляться вниз-вбік, потім уперед (на глядача)
+  const P=(x,y)=>({transform:`translate(${x}px,${y}px)`});
+  const pL=eL.lid.querySelector(".pupil"), pR=eR.lid.querySelector(".pupil");
+  [pL,pR].forEach(p=>tl.track(p,[[0,P(4,3)],[3600,P(4,3),EASE],[4000,P(-3,1),EASE],[6300,P(-3,1),EASE],[6900,P(0,-1),EASE],[8200,P(0,-1)]]));
+
+  // РОТ: позіхання 4000→4700, тримається, закривається 5700→6100
+  tl.track(mouthPatch,[[0,OP(0)],[4150,OP(0)],[4250,OP(1)],[6150,OP(1)],[6250,OP(0)]]);
+  tl.track(mouth,[[0,{opacity:0,transform:"scaleY(.05) scaleX(.6)"}],[4150,{opacity:0,transform:"scaleY(.05) scaleX(.6)"}],[4300,{opacity:1,transform:"scaleY(.3) scaleX(.7)"},EASE],[4900,{opacity:1,transform:"scaleY(1) scaleX(1)"},EASE],[5600,{opacity:1,transform:"scaleY(.95) scaleX(1)"},EASE],[6150,{opacity:1,transform:"scaleY(.08) scaleX(.6)"}],[6200,{opacity:0,transform:"scaleY(.05) scaleX(.6)"}]]);
+
+  // ХВІСТ: ледь поворушився → змахнув → піднявся при потягуванні → заколихався
+  tl.track(tail,[[0,{transform:"rotate(0deg)"},EASE],[1500,{transform:"rotate(3deg)"},EASE],[2000,{transform:"rotate(-4deg)"},EASE],[2500,{transform:"rotate(2deg)"},EASE],
+    [4600,{transform:"rotate(-6deg)"},EASE],[5300,{transform:"rotate(-24deg)"},EASE],[5900,{transform:"rotate(-20deg)"},EASE],[6600,{transform:"rotate(5deg)"},EASE],[7100,{transform:"rotate(-6deg)"},EASE],[7600,{transform:"rotate(4deg)"},EASE],[8200,{transform:"rotate(0deg)"}]]);
+
+  // ЛАПА (потягування): виїжджає вперед і вгору 4400→5300, тримається, повертається 6000→6600
+  const pawUp="translate(26px,-30px) rotate(-34deg)", pawDown="translate(0px,0px) rotate(0deg)";
+  tl.track(paw,[[0,{transform:pawDown}],[4400,{transform:pawDown},EASE],[5300,{transform:pawUp},EASE],[5900,{transform:"translate(30px,-34px) rotate(-38deg)"},EASE],[6600,{transform:pawDown}]]);
+  tl.track(foreArm,[[0,{transform:"scaleX(.05) rotate(0deg)",opacity:0}],[4350,{transform:"scaleX(.05) rotate(0deg)",opacity:0}],[4420,{transform:"scaleX(.3) rotate(0deg)",opacity:1},EASE],[5300,{transform:"scaleX(1.05) rotate(-34deg)",opacity:1},EASE],[5900,{transform:"scaleX(1.12) rotate(-38deg)",opacity:1},EASE],[6600,{transform:"scaleX(.3) rotate(0deg)",opacity:1}],[6680,{transform:"scaleX(.05) rotate(0deg)",opacity:0}]]);
+
+  // СВІТАНОК
+  tl.track(glow,[[0,OP(0)],[2200,OP(0),EASE],[5000,OP(.9)],[8200,OP(.9)]]);
+  // Z-ки: пливуть і зникають, коли котик прокидається
+  zs.forEach((z,i)=>tl.track(z,[[0,{opacity:0,transform:"translate(0px,10px)"}],[i*600+300,{opacity:.95,transform:"translate(0px,0px)"},EASE],[i*600+1400,{opacity:.0,transform:"translate(14px,-22px)"}],[i*600+1500,{opacity:0,transform:"translate(0px,10px)"}],
+    [i*600+1800,{opacity:.95,transform:"translate(0px,0px)"},EASE],[i*600+2800,{opacity:0,transform:"translate(14px,-22px)"}],[8200,{opacity:0}]]));
+
+  /* підписи та звуки за часом */
+  const cues=[
+    [0,"Ссс… Монокіт ще солодко спить 😴",null],
+    [2100,"Ой, щось ворушиться…",null],
+    [3000,"Відкриває оченята…",()=>Sound.wake()],
+    [4000,"Аааа-хх! Позіхає на весь штаб",()=>Sound.yawn()],
+    [4900,"Потягується… 🐾",null],
+    [6300,"Прокидається остаточно",null],
+    [7000,"Доброго ранку"+(name?", "+name:"")+"! ☀️",()=>Sound.purr()]
+  ];
+  return {tl,T,cues};
+}
+
+/* ---------- АНІМАЦІЯ 2: котик готується до зміни (малюнок cat.png, 1000×1000) ----------
+   Голова й хвіст — з вашого малюнка. Тіло, руки (з ліктями), ноги, предмети й кімната — намальовані в тому ж стилі.
+   Руки рухаються за інверсною кінематикою: лапа точно потрапляє на предмет, потім предмет їде разом із нею. */
+function buildShift(box,name){
+  const T=15600, tl=makeTL(T), K=.4, OY=86;
+  const IMG=CONFIG.cat.idle||"cat.png";
+  const poly=a=>a.map(p=>p.join(",")).join(" ");
+  const D2R=Math.PI/180;
+  const SW=12, BLK="#000";
+  const HEADP=[[258,200],[290,150],[330,128],[385,98],[408,70],[442,96],[448,118],[490,128],[545,112],[576,100],[604,106],[606,170],[598,260],[580,320],[540,350],[470,360],[400,358],[330,344],[290,300],[262,260]];
+  const TAILP=[[586,606],[640,598],[700,594],[736,578],[756,606],[752,668],[718,716],[656,738],[592,728]];
+  const svg=sv("svg",{viewBox:"0 0 784 520",class:"ascene-svg","aria-hidden":"true"});
+  const defs=sv("defs",{},[
+    sv("clipPath",{id:"s-cHead"},[sv("polygon",{points:poly(HEADP)})]),
+    sv("clipPath",{id:"s-cTail"},[sv("polygon",{points:poly(TAILP)})]),
+    sv("linearGradient",{id:"s-wall",x1:0,y1:0,x2:0,y2:1},[sv("stop",{offset:0,"stop-color":"#2f2170"}),sv("stop",{offset:1,"stop-color":"#1a1640"})]),
+    sv("linearGradient",{id:"s-scr",x1:0,y1:0,x2:1,y2:1},[sv("stop",{offset:0,"stop-color":"#7e6dff"}),sv("stop",{offset:1,"stop-color":"#38c6f4"})]),
+    sv("radialGradient",{id:"s-glow"},[sv("stop",{offset:0,"stop-color":"#8fd7ff","stop-opacity":".5"}),sv("stop",{offset:1,"stop-color":"#8fd7ff","stop-opacity":"0"})]),
+    sv("pattern",{id:"s-tartan",width:60,height:60,patternUnits:"userSpaceOnUse"},[
+      sv("rect",{width:60,height:60,fill:"#6c5ce7"}),sv("rect",{x:0,width:16,height:60,fill:"#8b7cf6",opacity:.85}),sv("rect",{y:0,width:60,height:16,fill:"#8b7cf6",opacity:.85}),
+      sv("rect",{x:30,width:5,height:60,fill:"#2f2491",opacity:.8}),sv("rect",{y:30,width:60,height:5,fill:"#2f2491",opacity:.8})])
+  ]);
+
+  /* ===== предмети (малюються в «локальних» одиницях котика, центр у 0,0) ===== */
+  const hpShape=()=>sv("g",{},[
+    sv("path",{d:"M-165 40 Q-165 -120 0 -120 Q165 -120 165 40",fill:"none",stroke:BLK,"stroke-width":44,"stroke-linecap":"round"}),
+    sv("path",{d:"M-165 40 Q-165 -120 0 -120 Q165 -120 165 40",fill:"none",stroke:"#6c5ce7","stroke-width":26,"stroke-linecap":"round"}),
+    sv("rect",{x:-198,y:-14,width:60,height:128,rx:28,fill:"#6c5ce7",stroke:BLK,"stroke-width":11}),sv("rect",{x:138,y:-14,width:60,height:128,rx:28,fill:"#6c5ce7",stroke:BLK,"stroke-width":11}),
+    sv("rect",{x:-186,y:8,width:22,height:84,rx:11,fill:"#a99cff"}),sv("rect",{x:164,y:8,width:22,height:84,rx:11,fill:"#a99cff"})]);
+  const mugShape=()=>{ const steam=sv("g",{class:"steam",opacity:0},[
+      sv("path",{d:"M-18 -82 q-16 -26 0 -46 q16 -22 0 -44",fill:"none",stroke:"#fff","stroke-width":9,"stroke-linecap":"round",opacity:.7}),
+      sv("path",{d:"M20 -82 q-16 -26 0 -46 q16 -22 0 -44",fill:"none",stroke:"#fff","stroke-width":9,"stroke-linecap":"round",opacity:.7})]);
+    return sv("g",{},[ sv("path",{d:"M52 -28 q50 0 50 38 q0 38 -50 38",fill:"none",stroke:BLK,"stroke-width":11}),
+      sv("rect",{x:-52,y:-62,width:104,height:124,rx:18,fill:"#fff",stroke:BLK,"stroke-width":10}),
+      sv("rect",{x:-47,y:-8,width:94,height:30,fill:"#6c5ce7"}),
+      sv("ellipse",{cx:0,cy:-62,rx:46,ry:12,fill:"#5a3a28",stroke:BLK,"stroke-width":8}),steam]); };
+  const plaidShape=()=>sv("g",{},[
+    sv("path",{d:"M-150 -46 H150 M-150 46 H150",stroke:BLK,"stroke-width":9,fill:"none"}),
+    sv("rect",{x:-150,y:-46,width:300,height:92,rx:18,fill:"url(#s-tartan)",stroke:BLK,"stroke-width":10}),
+    sv("path",{d:"M-100 -46 Q-96 0 -100 46 M100 -46 Q96 0 100 46",stroke:"#2f2491","stroke-width":5,fill:"none"}),
+    sv("path",{d:"M-166 -34 v68 M-178 -30 v60 M166 -34 v68 M178 -30 v60",stroke:"#8b7cf6","stroke-width":8,"stroke-linecap":"round"})]);
+
+  /* ===== кімната ===== */
+  const wall=sv("rect",{x:0,y:0,width:784,height:452,fill:"url(#s-wall)"});
+  const floor=sv("rect",{x:0,y:452,width:784,height:70,fill:"#120f2d"});
+  const base=sv("rect",{x:0,y:446,width:784,height:8,fill:"#0c0a20"});
+  const win=sv("g",{},[sv("rect",{x:300,y:40,width:150,height:110,rx:10,fill:"#ffd89a",opacity:.28,stroke:"#8b7cf6","stroke-width":4}),sv("path",{d:"M375 40V150M300 95H450",stroke:"#8b7cf6","stroke-width":4,opacity:.7})]);
+  const table=sv("g",{},[
+    sv("rect",{x:44,y:376,width:14,height:76,fill:"#6b4430",stroke:BLK,"stroke-width":4}),sv("rect",{x:202,y:376,width:14,height:76,fill:"#6b4430",stroke:BLK,"stroke-width":4}),
+    sv("rect",{x:28,y:362,width:204,height:16,rx:5,fill:"#9a6a48",stroke:BLK,"stroke-width":5})]);
+  const tHP=sv("g",{},[sv("g",{transform:`translate(70 336) scale(${K*.55})`},[hpShape()])]);
+  const tPlaid=sv("g",{},[sv("g",{transform:`translate(130 344) scale(${K*.78})`},[plaidShape()])]);
+  const tMug=sv("g",{},[sv("g",{transform:`translate(190 333) scale(${K*1.2})`},[mugShape()])]);
+  const chair=sv("g",{},[sv("rect",{x:478,y:250,width:170,height:130,rx:34,fill:"#352a78",stroke:BLK,"stroke-width":6}),sv("rect",{x:494,y:268,width:138,height:96,rx:24,fill:"#4a3da0",opacity:.6})]);
+
+  /* ===== котик (локальні координати cat.png, масштаб K) ===== */
+  const image=()=>sv("image",{href:IMG,x:0,y:0,width:1000,height:1000});
+  const ST={fill:"#A5A5AA",stroke:BLK,"stroke-width":SW,"stroke-linejoin":"round"};
+  const tail=sv("g",{style:ORG(596,676)},[sv("g",{"clip-path":"url(#s-cTail)"},[image()])]);
+  const jeans="#86BBA2", cuff="#A8D6C0";
+  const leg=(cx,shoeX,shoeY,rx)=>sv("g",{style:ORG(cx,606)},[
+    sv("rect",{x:cx-74,y:596,width:148,height:224,rx:10,fill:jeans,stroke:BLK,"stroke-width":SW}),
+    sv("rect",{x:cx-74,y:752,width:148,height:68,rx:8,fill:cuff,stroke:BLK,"stroke-width":SW}),
+    sv("ellipse",{cx:shoeX,cy:shoeY,rx:rx,ry:44,fill:"#d9e8c4",stroke:BLK,"stroke-width":SW}),
+    sv("ellipse",{cx:shoeX+(shoeX<cx?36:-36),cy:shoeY-34,rx:34,ry:16,fill:"#b4513b",stroke:BLK,"stroke-width":8})]);
+  const legL=leg(366,332,858,64), legR=leg(514,500,874,78);
+  const torso=sv("g",{},[
+    sv("path",{d:"M270 384 Q246 470 262 560 Q272 612 316 620 L560 622 Q604 618 620 562 Q648 470 614 392 Q592 346 540 342 L334 342 Q292 348 270 384 Z",...ST}),
+    sv("ellipse",{cx:442,cy:528,rx:150,ry:62,fill:"#8f8f96",opacity:.55}),
+    sv("path",{d:"M300 598 Q440 630 584 598",fill:"none",stroke:BLK,"stroke-width":8}),
+    sv("path",{d:"M306 330 Q430 376 556 346 L562 378 Q430 410 300 366 Z",fill:"#8c8c93",stroke:BLK,"stroke-width":10,"stroke-linejoin":"round"}),
+    sv("path",{d:"M350 358v22M390 368v22M430 372v22M470 372v22M510 366v22",stroke:BLK,"stroke-width":7,"stroke-linecap":"round"})]);
+  const wrap=sv("g",{style:ORG(445,350),opacity:0},[
+    sv("path",{d:"M236 396 Q300 330 445 340 Q590 330 654 396 Q668 520 612 604 L520 566 Q445 598 370 566 L278 604 Q222 520 236 396 Z",fill:"url(#s-tartan)",stroke:BLK,"stroke-width":SW,"stroke-linejoin":"round"}),
+    sv("path",{d:"M300 400 Q330 470 318 560 M590 400 Q560 470 572 560 M410 372 Q445 470 480 372",fill:"none",stroke:"#2f2491","stroke-width":7,"stroke-linecap":"round",opacity:.8}),
+    sv("path",{d:"M300 592 v28 M330 580 v34 M360 572 v30 M530 572 v30 M560 580 v34 M590 592 v28",stroke:"#8b7cf6","stroke-width":10,"stroke-linecap":"round"})]);
+
+  /* рука з ліктем: плече → лікоть → лапа (у кінці лапи — «держак» для предметів) */
+  const mkArm=(sx,sy)=>{
+    const L1=155, held=sv("g",{});            // предмети лапи
+    const paw=sv("g",{},[sv("circle",{cx:sx,cy:sy+L1+178,r:42,fill:"#fff",stroke:BLK,"stroke-width":SW}),sv("path",{d:`M${sx-14} ${sy+L1+196}v14M${sx+4} ${sy+L1+200}v14M${sx+22} ${sy+L1+196}v14`,stroke:BLK,"stroke-width":6,"stroke-linecap":"round"})]);
+    const fore=sv("g",{style:ORG(sx,sy+L1)},[sv("rect",{x:sx-44,y:sy+L1-14,width:88,height:182,rx:44,fill:"#A5A5AA",stroke:BLK,"stroke-width":SW}),paw,held]);
+    const upper=sv("g",{style:ORG(sx,sy)},[sv("rect",{x:sx-48,y:sy-10,width:96,height:L1+54,rx:48,fill:"#A5A5AA",stroke:BLK,"stroke-width":SW}),fore]);
+    return {upper,fore,held,sx,sy};
+  };
+  const armL=mkArm(310,400), armR=mkArm(585,404);
+  /* предмети в лапі (по одному набору в лівій руці) */
+  const hHP=sv("g",{opacity:0},[hpShape()]), hPlaid=sv("g",{opacity:0},[plaidShape()]), hMug=sv("g",{opacity:0},[mugShape()]);
+  armL.held.append(hHP,hPlaid,hMug);
+
+  /* голова (справжня) + кліпання + навушники на голові */
+  const eyePatch=(cx,cy,rx,ry,y1,y2,x1,x2)=>sv("g",{opacity:0},[sv("ellipse",{cx,cy,rx,ry,fill:"#fff"}),sv("path",{d:`M${x1} ${y1} Q${cx} ${y2} ${x2} ${y1}`,fill:"none",stroke:BLK,"stroke-width":12,"stroke-linecap":"round"})]);
+  const blinkL=eyePatch(343,222,54,36,228,252,298,390), blinkR=eyePatch(472,232,62,38,240,264,418,528);
+  const hpOn=sv("g",{opacity:0,transform:"translate(435 196)"},[hpShape()]);
+  const head=sv("g",{style:ORG(435,340)},[sv("g",{"clip-path":"url(#s-cHead)"},[image()]),blinkL,blinkR]);
+  const headAll=sv("g",{style:ORG(435,340)},[head,hpOn]);
+
+  const rig=sv("g",{transform:`translate(${-K*445} ${OY}) scale(${K})`},[tail,legL,legR,torso,wrap,headAll,armL.upper,armR.upper]);
+  const catPos=sv("g",{},[rig]);
+
+  /* ===== стіл комп'ютера (поверх кота: ховає ноги, коли він сідає) ===== */
+  const desk=sv("g",{},[
+    sv("rect",{x:440,y:358,width:348,height:170,fill:"#2a2060",stroke:BLK,"stroke-width":5}),
+    sv("path",{d:"M456 380h130M456 410h130",stroke:"#4a3da0","stroke-width":4,opacity:.8}),
+    sv("rect",{x:436,y:344,width:348,height:16,rx:5,fill:"#9a6a48",stroke:BLK,"stroke-width":5})]);
+  const monGlow=sv("ellipse",{cx:640,cy:290,rx:190,ry:150,fill:"url(#s-glow)",opacity:0});
+  const monitor=sv("g",{},[
+    sv("path",{d:"M668 340 L700 340 L704 330 L664 330 Z",fill:"#3a3a48",stroke:BLK,"stroke-width":4}),sv("rect",{x:682,y:312,width:14,height:22,fill:"#3a3a48",stroke:BLK,"stroke-width":4}),
+    sv("path",{d:"M632 212 L748 190 L748 322 L632 316 Z",fill:"#1e1e2a",stroke:BLK,"stroke-width":6,"stroke-linejoin":"round"}),
+    sv("path",{d:"M642 224 L738 205 L738 308 L642 304 Z",fill:"url(#s-scr)"}),
+    sv("path",{d:"M652 240 L700 231 M652 254 L722 241 M652 268 L690 262 M652 282 L714 273",stroke:"#fff","stroke-width":5,"stroke-linecap":"round",opacity:.75})]);
+  const keyboard=sv("g",{},[sv("rect",{x:566,y:334,width:88,height:11,rx:3,fill:"#d9d9e8",stroke:BLK,"stroke-width":3}),sv("path",{d:"M576 339h68",stroke:"#8a8aa8","stroke-width":3,"stroke-dasharray":"5 4"})]);
+  const dMug=sv("g",{opacity:0},[sv("g",{transform:`translate(505 315) scale(${K*1.2})`},[mugShape()])]);
+  const vig=sv("rect",{x:0,y:0,width:784,height:520,fill:"none"});
+
+  svg.append(defs,wall,win,floor,base,table,tHP,tPlaid,tMug,chair,catPos,desk,monGlow,monitor,keyboard,dMug,vig);
+  box.append(svg);
+
+  /* ===================== РЕЖИСУРА ===================== */
+  const lerpPts=(pts,t)=>{ if(t<=pts[0][0]) return pts[0][1]; for(let i=1;i<pts.length;i++){ if(t<=pts[i][0]){ const [t0,v0]=pts[i-1],[t1,v1]=pts[i]; return v0+(v1-v0)*((t-t0)/(t1-t0||1)); } } return pts[pts.length-1][1]; };
+  const XW=[[0,300],[600,300],[1500,195],[4000,195],[4700,255],[6900,255],[7500,315],[9800,315],[11500,560],[T,560]];
+  const DYW=[[0,0],[11700,0],[12500,40],[T,40]];
+  const Xat=t=>lerpPts(XW,t), DYat=t=>lerpPts(DYW,t);
+  const OFFX=-K*445*0;                       // rig має translate(-K*445), тож X = положення x=445 локальної системи
+  const shoulder=(side,t)=>side==="L"?[Xat(t)+K*(310-445),OY+K*400+DYat(t)]:[Xat(t)+K*(585-445),OY+K*404+DYat(t)];
+  const L1=K*155, L2=K*178+K*0;              // плече; лікоть→центр лапи
+  function ik(S,Tg,bend){
+    const dx=Tg[0]-S[0], dy=Tg[1]-S[1]; let d=Math.hypot(dx,dy); d=Math.min(Math.max(d,Math.abs(L1-L2)+1),L1+L2-.5);
+    const phi=Math.atan2(dy,dx), a=Math.acos((L1*L1+d*d-L2*L2)/(2*L1*d)), p1=phi+bend*a;
+    const E=[S[0]+L1*Math.cos(p1),S[1]+L1*Math.sin(p1)], p2=Math.atan2(Tg[1]-E[1],Tg[0]-E[0]);
+    return {a1:p1/D2R-90, a2:p2/D2R-90};
+  }
+  const unwrap=(prev,cur)=>{ while(cur-prev>180) cur-=360; while(cur-prev<-180) cur+=360; return cur; };
+
+  /* ключові кадри рук: [t, ціль у сцені АБО відносно кота {rel:[dx,dy]} АБО {rest}] */
+  const BEND_L=-1, BEND_R=1;
+  const armKeys={
+    L:[
+      [0,{rest:1}],[1500,{rest:1}],
+      [2300,{T:[70,336]}],[2520,{T:[70,336]}],                                  // навушники: тягнемось і хапаємо
+      [3050,{T:[96,170]}],[3350,{T:[118,112]}],[3780,{T:[122,182]}],[3900,{T:[122,182]}], // піднімаємо над головою і одягаємо
+      [4500,{rest:1}],
+      [5100,{T:[130,344]}],[5320,{T:[130,344]}],                                // пледик
+      [5900,{rel:[-18,300]}],[6700,{rel:[-8,318]}],[7100,{rest:1}],
+      [7900,{T:[190,333]}],[8120,{T:[190,333]}],                                // кава
+      [8700,{rel:[-14,226]}],[9100,{rel:[-14,226]}],[9500,{rel:[-14,226]}],[10000,{rel:[-20,292]}],[11400,{rel:[-20,292]}],
+      [12000,{T:[505,339]}],[12400,{T:[505,341]}],[12900,{T:[576,338]}]
+    ],
+    R:[
+      [0,{rest:1}],[5900,{rest:1}],[6500,{rel:[10,322]}],[7100,{rest:1}],
+      [12400,{rest:1}],[12900,{T:[628,339]}]
+    ]
+  };
+  /* друк: лапи по черзі постукують по клавіатурі */
+  for(let t=13150,i=0;t<T-300;t+=230,i++){ armKeys.L.push([t,{T:[576+(i%2?5:0),338+(i%2?-6:0)]}]); armKeys.R.push([t+115,{T:[628,339+(i%2?0:-6)]}]); }
+  armKeys.L.push([T,{T:[576,338]}]); armKeys.R.push([T,{T:[628,339]}]);
+  // рівняємо відносні цілі: rel = [dx від X, y у сцені без sit-зсуву] → додаємо DYat
+  const relFix=(side,t,spec)=>{ if(spec.rel){ return {T:[Xat(t)+spec.rel[0],spec.rel[1]+DYat(t)]}; } return spec; };
+  const armTracks={};
+  ["L","R"].forEach(side=>{
+    const up=[],fo=[],angs=[]; let pu=side==="L"?6:-6, pf=pu;
+    armKeys[side].forEach(([t,spec])=>{
+      const sp=relFix(side,t,spec);
+      let a; if(sp.rest) a=side==="L"?{a1:6,a2:6}:{a1:-6,a2:-6}; else a=ik(shoulder(side,t),sp.T,side==="L"?BEND_L:BEND_R);
+      const u=unwrap(pu,a.a1), f=unwrap(pf+ (pu), a.a2) - u;   // f — кут передпліччя відносно плеча
+      pu=u; pf=f; angs.push({t,u,f,abs:u+f});
+      up.push([t,{transform:`rotate(${u.toFixed(2)}deg)`},EASE]); fo.push([t,{transform:`rotate(${f.toFixed(2)}deg)`},EASE]);
+    });
+    armTracks[side]={up,fo,angs};
+  });
+  tl.track(armL.upper,armTracks.L.up); tl.track(armL.fore,armTracks.L.fo);
+  tl.track(armR.upper,armTracks.R.up); tl.track(armR.fore,armTracks.R.fo);
+
+  /* предмети в лапі: положення = центр лапи + зсув (у сцені), орієнтація підтримується (компенсуємо кут передпліччя) */
+  const A=armTracks.L.angs; const absAt=t=>{ const a=A; if(t<=a[0].t) return a[0].abs; for(let i=1;i<a.length;i++){ if(t<=a[i].t){ const p=a[i-1],q=a[i]; return p.abs+(q.abs-p.abs)*((t-p.t)/(q.t-p.t||1)); } } return a[a.length-1].abs; };
+  const pawC={x:armL.sx, y:armL.sy+155+178};
+  const heldTf=(t,w,rotW,sc)=>{                       // w — зсув у сцені (px), rotW — кут у світі, sc — масштаб відносно локального
+    const th=absAt(t)*D2R, c=Math.cos(th), s=Math.sin(th);
+    const qx=(w[0]*c+w[1]*s)/K, qy=(-w[0]*s+w[1]*c)/K;
+    return {transform:`translate(${(pawC.x+qx).toFixed(1)}px,${(pawC.y+qy).toFixed(1)}px) rotate(${(rotW-absAt(t)).toFixed(2)}deg) scale(${sc})`};
+  };
+  const heldTrack=(el,t0,t1,kfs)=>{                    // kfs: [[t,w,rotW,sc],...]
+    const steps=[[0,{opacity:0,...heldTf(kfs[0][0],kfs[0][1],kfs[0][2],kfs[0][3])}],[Math.max(0,t0-1),{opacity:0,...heldTf(kfs[0][0],kfs[0][1],kfs[0][2],kfs[0][3])}],[t0,{opacity:1,...heldTf(kfs[0][0],kfs[0][1],kfs[0][2],kfs[0][3])},EASE]];
+    kfs.slice(1).forEach(k=>steps.push([k[0],{opacity:1,...heldTf(k[0],k[1],k[2],k[3])},EASE]));
+    steps.push([t1,{opacity:1,...heldTf(kfs[kfs.length-1][0],kfs[kfs.length-1][1],kfs[kfs.length-1][2],kfs[kfs.length-1][3])}],[t1+1,{opacity:0,...heldTf(kfs[kfs.length-1][0],kfs[kfs.length-1][1],kfs[kfs.length-1][2],kfs[kfs.length-1][3])}]);
+    tl.track(el,steps);
+  };
+  // навушники: з столу → над головою → на голову (масштаб росте)
+  heldTrack(hHP,2520,3880,[[2520,[0,0],0,.55],[3050,[34,-8],-14,.78],[3350,[56,-16],-6,.98],[3780,[69,-20],0,1.0],[3880,[69,-20],0,1.0]]);
+  // пледик: з столу до грудей
+  heldTrack(hPlaid,5320,6120,[[5320,[0,0],0,.78],[5900,[-4,-12],0,.95],[6120,[-4,-14],0,1]]);
+  // кава: від столу → до рота (ковток, нахил) → у руці під час ходьби → на стіл
+  heldTrack(hMug,8120,12450,[[8120,[0,0],0,1.2],[8700,[0,-26],0,1.2],[9100,[0,-26],-24,1.2],[9500,[0,-26],0,1.2],[10000,[0,-26],0,1.2],[11400,[0,-26],0,1.2],[12000,[0,-26],0,1.2],[12400,[0,-26],0,1.2]]);
+
+  /* видимість предметів у сцені */
+  const OPV=(o)=>({opacity:o});
+  tl.track(tHP,[[0,OPV(1)],[2519,OPV(1)],[2520,OPV(0)]]);
+  tl.track(tPlaid,[[0,OPV(1)],[5319,OPV(1)],[5320,OPV(0)]]);
+  tl.track(tMug,[[0,OPV(1)],[8119,OPV(1)],[8120,OPV(0)]]);
+  tl.track(hpOn,[[0,OPV(0)],[3879,OPV(0)],[3880,OPV(1)]]);
+  tl.track(dMug,[[0,OPV(0)],[12449,OPV(0)],[12450,OPV(1)]]);
+  // пар від кави (в руці й на столі)
+  const steams=[...hMug.querySelectorAll(".steam"),...dMug.querySelectorAll(".steam")];
+  steams.forEach(st=>tl.track(st,[[0,OPV(0)],[8700,OPV(0)],[9000,OPV(.9)],[9800,OPV(.4)],[10400,OPV(.9)],[11200,OPV(.4)],[12000,OPV(.9)],[12800,OPV(.4)],[13600,OPV(.9)],[T,OPV(.5)]]));
+
+  /* плед-накидка: розгортається з плечей вниз */
+  tl.track(wrap,[[0,{opacity:0,transform:"scale(.7,.15)"}],[5990,{opacity:0,transform:"scale(.7,.15)"}],[6000,{opacity:1,transform:"scale(.75,.2)"},EASE],[6800,{opacity:1,transform:"scale(1,1)"}]]);
+
+  /* кіт: позиція (X), нахил/«крок», посадка */
+  const bob=(t0,t1,amp,per)=>{ const s=[]; for(let t=t0;t<=t1;t+=per){ s.push([t,{transform:`translate(${Xat(t).toFixed(1)}px,${(DYat(t)+(((t-t0)/per)%2?-amp:0)).toFixed(1)}px) rotate(${(((t-t0)/per)%2?1.4:-1.4)}deg)`},"ease-in-out"]); } return s; };
+  const posSteps=[]; for(let t=0;t<=T;t+=100){ const walking=(t>600&&t<1500)||(t>4000&&t<4700)||(t>6900&&t<7500)||(t>9800&&t<11500); const odd=Math.round(t/100)%4<2;
+    posSteps.push([t,{transform:`translate(${Xat(t).toFixed(1)}px,${(DYat(t)+(walking?(odd?-4:0):0)).toFixed(1)}px) rotate(${walking?(odd?1.2:-1.2):0}deg)`},"linear"]); }
+  catPos.style.transformOrigin="0px 452px"; tl.track(catPos,posSteps);
+
+  /* ноги: крок під час ходьби */
+  const legSwing=(el,phase)=>{ const s=[[0,{transform:"rotate(0deg)"}]]; const segs=[[600,1500],[4000,4700],[6900,7500],[9800,11500]];
+    segs.forEach(([a,b])=>{ s.push([a-1,{transform:"rotate(0deg)"},"ease-in-out"]); for(let t=a,i=0;t<b;t+=250,i++) s.push([t,{transform:`rotate(${(i%2?-1:1)*phase*15}deg)`},"ease-in-out"]); s.push([b,{transform:"rotate(0deg)"}]); }); s.push([T,{transform:"rotate(0deg)"}]); tl.track(el,s); };
+  legSwing(legL,1); legSwing(legR,-1);
+
+  /* голова: дихання, нахили, повернення до монітора */
+  tl.track(headAll,[[0,{transform:"rotate(0deg) translate(0px,0px)"},EASE],[1000,{transform:"rotate(0deg) translate(0px,3px)"},EASE],[2000,{transform:"rotate(0deg) translate(0px,0px)"},EASE],
+    [2500,{transform:"rotate(-5deg) translate(-3px,2px)"},EASE],[3700,{transform:"rotate(2deg) translate(0px,-6px)"},EASE],[4200,{transform:"rotate(0deg) translate(0px,0px)"},EASE],
+    [5300,{transform:"rotate(-4deg) translate(0px,2px)"},EASE],[6300,{transform:"rotate(2deg) translate(0px,-4px)"},EASE],[7100,{transform:"rotate(0deg)"},EASE],
+    [8100,{transform:"rotate(-4deg) translate(-2px,2px)"},EASE],[9000,{transform:"rotate(-8deg) translate(-2px,4px)"},EASE],[9600,{transform:"rotate(-2deg)"},EASE],[10200,{transform:"rotate(0deg)"},EASE],
+    [12300,{transform:"rotate(4deg) translate(3px,2px)"},EASE],[13000,{transform:"rotate(8deg) translate(6px,4px)"},EASE],[13700,{transform:"rotate(5deg) translate(4px,2px)"},EASE],[14600,{transform:"rotate(8deg) translate(6px,4px)"},EASE],[T,{transform:"rotate(7deg) translate(5px,3px)"}]]);
+  // моргання
+  const blinkAt=[700,2200,4300,6800,9400,12200,14200], bs=[[0,{opacity:0}]]; blinkAt.forEach(b=>{ bs.push([b,{opacity:0}],[b+1,{opacity:1}],[b+130,{opacity:1}],[b+131,{opacity:0}]); });
+  tl.track(blinkL,bs); tl.track(blinkR,bs);
+  // хвіст
+  const ts=[[0,{transform:"rotate(0deg)"},EASE]]; for(let t=700;t<T;t+=900){ ts.push([t,{transform:`rotate(${((t/900)|0)%2?-9:7}deg)`},EASE]); } ts.push([T,{transform:"rotate(0deg)"}]); tl.track(tail,ts);
+  // світіння монітора, коли котик сів
+  tl.track(monGlow,[[0,OPV(0)],[12400,OPV(0),EASE],[13800,OPV(.45)]]);
+
+  const cues=[
+    [0,"Монокіт у штабі: час готуватись до зміни ☕",null],
+    [700,"Підходить до столика…",null],
+    [2300,"Бере навушники 🎧",()=>Sound.click()],
+    [3400,"Одягає їх на голову",()=>Sound.pop()],
+    [4800,"Бере пледик 🧣",()=>Sound.click()],
+    [6000,"Загортається, щоб було затишно",()=>Sound.purr()],
+    [7700,"Бере свою каву ☕",()=>Sound.click()],
+    [9000,"Мм… ковток кави",()=>Sound.pop()],
+    [10000,"Йде до робочого місця",null],
+    [12000,"Сідає за комп'ютер 💻",()=>Sound.click()],
+    [13800,"Готовий до зміни! 🚀",()=>Sound.win()]
+  ];
+  return {tl,T,cues};
+}
+
+/* Програвач сцени: показує анімацію поверх застосунку, по закінченні викликає done() (перехід робиться під сценою, потім вона плавно зникає). */
+function playScene(build,done,name){
+  const over=h("div",{class:"vover"}), wrap=h("div",{class:"ascene"}), cap=h("div",{class:"say acap"}), card=h("div",{class:"acard"});
+  wrap.append(cap,card); over.append(wrap); $("#app").append(over);
+  const sc=build(card,name); window.__scene=sc; const ts=[]; let ended=false;
+  requestAnimationFrame(()=>over.classList.add("show"));
+  const finish=()=>{ if(ended) return; ended=true; ts.forEach(clearTimeout); done(); over.classList.remove("show"); setTimeout(()=>{ sc.tl.cancel(); over.remove(); },420); };
+  if(window.__hold){ cap.textContent=sc.cues[0][1]; return; }       // режим налагодження (покадровий перегляд)
+  sc.tl.play();
+  sc.cues.forEach(([t,txt,fx])=>ts.push(setTimeout(()=>{ cap.textContent=txt; if(fx) fx(); },t)));
+  ts.push(setTimeout(finish,sc.T+300));
+}
+
 const SCREENS=[start,morning,chatScene,rush,call,evening,final];
 let cur=0;
 function buildDots(){ const d=$("#dots"); d.textContent=""; SCREENS.forEach(()=>d.append(h("i"))); }
@@ -366,13 +772,14 @@ function start(){
   inp.oninput=sync; sync();
   const run=()=>{
     const v=inp.value.trim(); if(!v||waking) return; waking=true; state.name=v; btn.disabled=true; inp.disabled=true; Sound.click();
-    const classic=()=>{                          // попередня CSS-заставка: лишається запасним варіантом, якщо відео недоступне
+    const classicOld=()=>{                       // стара CSS-заставка (більше не використовується, залишена на випадок відкату)
       const sl=stageEl.querySelector(".sleepl"), st=stageEl.querySelector(".standl");
       stageEl.classList.add("wake"); Sound.wake(); caption.textContent="Ой! Вже ранок?!";
       later(()=>sl.classList.add("jolt"),350);
       later(()=>{ sl.classList.add("out"); st.classList.add("in"); caption.textContent="Доброго ранку, "+v+"! ☀️"; Sound.purr(); hearts(stageEl,5); },1050);
       later(next,2700);
     };
+    const classic=()=>playScene(buildWake,next,v);   // програмна мультсцена пробудження
     playClip("wake",next,classic);               // відео «Розбудити кота» → після завершення екран 1
   };
   btn.onclick=run; inp.onkeydown=e=>{ if(e.key==="Enter") run(); };
@@ -394,7 +801,7 @@ function morning(){
     {e:"⏰",n:"Гучний будильник",ok:false,hint:"Він і так вже продзвенів!"}];
   let got=0; const say=h("div",{class:"say",text:"Мррр… ще трохи сонний 😴"});
   const counter=h("span",{class:"count",text:"0/3"});
-  const btn=nextBtn("Погнали на зміну! 🚀",()=>{ btn.disabled=true; playClip("shift",next,next); });   // відео → після завершення екран 2
+  const btn=nextBtn("Погнали на зміну! 🚀",()=>{ btn.disabled=true; playClip("shift",next,()=>playScene(buildShift,next,state.name)); });   // відео → після завершення екран 2
   const grid=h("div",{class:"grid"});
   ITEMS.sort(()=>Math.random()-.5).forEach(it=>{
     const b=h("button",{class:"item"},[h("span",{class:"em",text:it.e}),h("span",{class:"nm",text:it.n})]);
