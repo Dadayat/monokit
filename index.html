@@ -150,6 +150,12 @@
   .wiggle{animation:wig .6s ease-in-out infinite}
   @keyframes wig{25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
   .phone{position:absolute;right:12px;bottom:18px;width:100px;height:156px;border:5px solid #35353f;border-radius:20px;background:#f2f2ff;display:grid;place-items:center;font-size:52px;transform:rotate(8deg);box-shadow:0 10px 24px rgba(0,0,0,.4)}
+  /* відеоанімації */
+  #vpre{position:absolute;left:-9999px;top:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none}
+  .vover{position:absolute;inset:0;z-index:30;background:var(--bg);opacity:0;transition:opacity .35s ease}
+  .vover.show{opacity:1}
+  .vbox{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  .clip{width:100%;height:100%;object-fit:contain;background:var(--bg);display:block}
   /* заставка пробудження */
   .wakestage{position:relative;width:100%;height:236px;flex:none;margin-top:2px}
   .wakestage .layer{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;transition:opacity .5s}
@@ -179,6 +185,7 @@
 <div id="app">
   <div class="top"><div class="dots" id="dots"></div><button class="snd" id="snd" aria-label="Увімкнути або вимкнути звук">🔊</button></div>
   <div id="scene"></div>
+  <div id="vpre" aria-hidden="true"></div>
 </div>
 
 <script>
@@ -192,6 +199,9 @@ const CONFIG = {
          laugh:"sun_cat.png", rest:"rest.png", sad:"", think:"", hide:"" },
   // Голос дзвінка: якщо вказати свій запис (напр. "call.mp3"), гратиме він. Порожньо = голос браузера (укр.), якщо є на пристрої.
   callAudio: "call.mp3",
+  // Відеоанімації з котиком. Формат: MP4 (H.264 + AAC), вертикальне 9:16 (напр. 720×1280), фон кадру #121212.
+  // Можна додати WebM першим у списку: ["wake.webm","wake.mp4"]. Якщо файлу немає, гра працює як раніше (без відео).
+  videos: { wake:["wake.mp4"], shift:["shift.mp4"] },
   // Вечір: свої картинки або відео (png/jpg/gif/mp4/webm). Порожньо = анімація з котиком та емодзі.
   evening: { pizza:"pizza.png", belly:"belly.jpg", memes:"mem.jpg" }
 };
@@ -290,6 +300,44 @@ function heroEl(tag,mood,cls){ const cat=catEl(mood,cls); return {cat, el:h("div
 function nextBtn(text,fn,hidden=true){ return h("button",{class:"btn",text,style:hidden?"display:none;margin-top:12px":"margin-top:12px",onclick:()=>{Sound.click();fn();}}); }
 
 /* ===================== ЕКРАНИ ===================== */
+/* ===================== ВІДЕОАНІМАЦІЇ =====================
+   prepareClip(key)  — заздалегідь завантажує відео (прихований <video>).
+   playClip(key, done, fallback) — показує відео поверх застосунку, після ЗАВЕРШЕННЯ викликає done()
+   (перехід на наступний екран робиться під відео, потім відео плавно зникає — без миготіння).
+   Якщо відео немає або воно не стартувало за 6 с — викликається fallback() (поведінка як до додавання відео). */
+const Clips={};
+function prepareClip(key){
+  if(Clips[key]) return Clips[key];
+  const srcs=[].concat((CONFIG.videos||{})[key]||[]).filter(Boolean);
+  if(!srcs.length) return null;
+  const v=document.createElement("video");
+  v.className="clip"; v.preload="auto"; v.controls=false; v.playsInline=true; v.disablePictureInPicture=true;
+  v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline",""); v.dataset.failed="";
+  let bad=0;
+  srcs.forEach(src=>{ const so=document.createElement("source"); so.src=src; so.type=/\.webm(\?|$)/i.test(src)?"video/webm":"video/mp4";
+    so.onerror=()=>{ if(++bad>=srcs.length){ v.dataset.failed="1"; v.dispatchEvent(new Event("clipfail")); } }; v.append(so); });
+  $("#vpre").append(v); Clips[key]=v; v.load(); return v;
+}
+function playClip(key,done,fallback){
+  const v=prepareClip(key);
+  if(!v||v.dataset.failed){ fallback(); return; }
+  let st="wait", guard=null, startT=null;
+  const over=h("div",{class:"vover"}), box=h("div",{class:"vbox"}); over.append(box); $("#app").append(over); box.append(v);
+  const cleanup=()=>{ clearTimeout(guard); clearTimeout(startT); v.onplaying=v.onended=v.onerror=null; v.removeEventListener("clipfail",fail); v.pause(); };
+  const release=()=>{ over.classList.remove("show"); setTimeout(()=>{ try{ v.currentTime=0; }catch(e){} $("#vpre").append(v); over.remove(); },420); };
+  function fail(){ if(st==="end"||st==="fail") return; const was=st; st="fail"; cleanup();
+    if(was==="wait"){ over.remove(); $("#vpre").append(v); fallback(); } else { done(); release(); } }
+  function finish(){ if(st!=="play") return; st="end"; cleanup(); done(); release(); }
+  v.addEventListener("clipfail",fail); v.onerror=fail; v.onended=finish;
+  v.onplaying=()=>{ if(st!=="wait") return; st="play"; clearTimeout(startT); over.classList.add("show");
+    const left=isFinite(v.duration)?Math.max(0,v.duration-v.currentTime):10; guard=setTimeout(finish,(left+1.5)*1000); };
+  startT=setTimeout(fail,6000);
+  try{ v.currentTime=0; }catch(e){}
+  v.muted=!Sound.isOn();                       // звук відео поважає кнопку 🔊/🔇
+  const p=v.play();
+  if(p&&p.catch) p.catch(()=>{ v.muted=true; const q=v.play(); if(q&&q.catch) q.catch(fail); });   // автоплей зі звуком заблоковано — пробуємо без звуку
+}
+
 const SCREENS=[start,morning,chatScene,rush,call,evening,final];
 let cur=0;
 function buildDots(){ const d=$("#dots"); d.textContent=""; SCREENS.forEach(()=>d.append(h("i"))); }
@@ -299,7 +347,7 @@ const next=()=>go(cur+1);
 
 /* --- 0. Старт --- */
 function start(){
-  state.phones=false;
+  state.phones=false; prepareClip("wake");
   /* сцена пробудження: сонце → кіт підстрибує → потягується */
   const sleepCat=catEl("sleep","big"); sleepCat.classList.remove("float"); sleepCat.classList.add("breathe");
   const standCat=catEl("idle","big");
@@ -318,11 +366,14 @@ function start(){
   inp.oninput=sync; sync();
   const run=()=>{
     const v=inp.value.trim(); if(!v||waking) return; waking=true; state.name=v; btn.disabled=true; inp.disabled=true; Sound.click();
-    const sl=stageEl.querySelector(".sleepl"), st=stageEl.querySelector(".standl");
-    stageEl.classList.add("wake"); Sound.wake(); caption.textContent="Ой! Вже ранок?!";
-    later(()=>sl.classList.add("jolt"),350);
-    later(()=>{ sl.classList.add("out"); st.classList.add("in"); caption.textContent="Доброго ранку, "+v+"! ☀️"; Sound.purr(); hearts(stageEl,5); },1050);
-    later(next,2700);
+    const classic=()=>{                          // попередня CSS-заставка: лишається запасним варіантом, якщо відео недоступне
+      const sl=stageEl.querySelector(".sleepl"), st=stageEl.querySelector(".standl");
+      stageEl.classList.add("wake"); Sound.wake(); caption.textContent="Ой! Вже ранок?!";
+      later(()=>sl.classList.add("jolt"),350);
+      later(()=>{ sl.classList.add("out"); st.classList.add("in"); caption.textContent="Доброго ранку, "+v+"! ☀️"; Sound.purr(); hearts(stageEl,5); },1050);
+      later(next,2700);
+    };
+    playClip("wake",next,classic);               // відео «Розбудити кота» → після завершення екран 1
   };
   btn.onclick=run; inp.onkeydown=e=>{ if(e.key==="Enter") run(); };
   scene.append(el,caption,h("h1",{text:"Один день із життя Монокота"}),
@@ -333,6 +384,7 @@ function start(){
 
 /* --- 1. Ранкові збори --- */
 function morning(){
+  prepareClip("shift");
   state.score={empathy:0,humor:0,speed:0}; state.time=null; state.evening="";
   const {cat,el}=heroEl("Ранкові збори","idle","small");
   const ITEMS=[
@@ -342,7 +394,7 @@ function morning(){
     {e:"⏰",n:"Гучний будильник",ok:false,hint:"Він і так вже продзвенів!"}];
   let got=0; const say=h("div",{class:"say",text:"Мррр… ще трохи сонний 😴"});
   const counter=h("span",{class:"count",text:"0/3"});
-  const btn=nextBtn("Погнали на зміну! 🚀",next);
+  const btn=nextBtn("Погнали на зміну! 🚀",()=>{ btn.disabled=true; playClip("shift",next,next); });   // відео → після завершення екран 2
   const grid=h("div",{class:"grid"});
   ITEMS.sort(()=>Math.random()-.5).forEach(it=>{
     const b=h("button",{class:"item"},[h("span",{class:"em",text:it.e}),h("span",{class:"nm",text:it.n})]);
