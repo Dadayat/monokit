@@ -101,7 +101,10 @@
   .gclip{position:absolute;inset:0;clip-path:inset(-100% -100% 29% -100%)}
   .gstage{position:absolute;width:135%;aspect-ratio:1;left:-17.5%;top:-41.8%;transform:translateY(72%);visibility:hidden}
   .gstage img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
-  .gbubble{position:absolute;left:0;right:0;z-index:5;padding:11px 14px;border-radius:16px;font-weight:700;font-size:15px;line-height:1.35;text-align:center;background:#f4f4fb;color:#15162e;border:2px solid var(--accent2);box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none}
+  .gbubble{position:absolute;width:calc(var(--cw) * 2 + 10px);z-index:5;padding:11px 14px;border-radius:16px;font-weight:700;font-size:15px;line-height:1.35;text-align:center;background:#f4f4fb;color:#15162e;border:2px solid var(--accent2);box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;opacity:0;visibility:hidden;transition:opacity .18s ease,visibility 0s linear .18s}
+  .gcell.c0 .gbubble{left:0} .gcell.c1 .gbubble{right:0}
+  .gcell.r0 .gbubble{top:calc(100% + 4px)} .gcell.r1 .gbubble,.gcell.r2 .gbubble{bottom:calc(100% + 4px)}
+  .gcell.live{z-index:6} .gcell.live .gbubble{opacity:1;visibility:visible;transition:opacity .18s ease}
   .gtools{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
   .gtool{appearance:none;border:2px solid var(--line);background:var(--card);color:var(--text);border-radius:18px;padding:9px 8px;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;transition:transform .12s,border-color .15s,background .15s}
   .gtool .em{font-size:26px;line-height:1} .gtool .tl{font-size:13.5px;font-weight:700}
@@ -110,6 +113,7 @@
   .gfloat{position:absolute;left:50%;top:14%;font-weight:900;font-size:26px;pointer-events:none;animation:gfl .9s ease-out forwards;z-index:3;text-shadow:0 0 6px #fff,0 0 2px #fff}
   @keyframes gfl{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-34px)}}
   .gfloat.good{color:#12a36b} .gfloat.badf{color:var(--red)}
+  .gbuild{text-align:center;color:var(--muted);font-size:11px;opacity:.7;margin-top:8px}
   .gtotal{text-align:center;margin-top:10px} .gtotal .gn{font-size:56px;font-weight:900;color:var(--accent2);line-height:1.1} .gtotal .gk{color:var(--muted)}
   .gstats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
   .gstat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center}
@@ -859,7 +863,7 @@ function chatScene(){
 /* ===================== МІНІГРА «КОТЯЧА ЕМПАТІЯ» (60 с) =====================
    Whack-a-Mole: з нірок вискакує один і той самий котик (cat_in_.jpg) з фразою-відповіддю клієнту.
    Емпатична фраза → обираємо 🌭 і тиснемо на котика → hot_dog_cat.jpg.
-   Неемпатична фраза → обираємо 🩴 і тиснемо на котика → mad_cat.jpg.
+   Неемпатична фраза → обираємо 🥾 і тиснемо на котика → mad_cat.jpg.
    Результати зберігаються в state.game і потрапляють на фінальну картку. */
 const EMP_PHRASES=[   // емпатичні відповіді — пригощаємо котика хот-догом
   "Розумію, що ситуація могла вас засмутити. Давайте розберемося.",
@@ -868,7 +872,7 @@ const EMP_PHRASES=[   // емпатичні відповіді — пригощ�
   "Перепрошую за незручності. Зараз спробую допомогти.",
   "Я поруч і зроблю все можливе, щоб вам допомогти.",
   "Дякую за терпіння. Зараз усе перевірю."];
-const NON_PHRASES=[   // неемпатичні відповіді — одягаємо котику капець
+const NON_PHRASES=[   // неемпатичні відповіді — одягаємо котику чобіт
   "Це не наша проблема.",
   "Вам потрібно було уважніше читати умови.",
   "Я вже пояснив, що потрібно робити.",
@@ -879,6 +883,7 @@ const GAME_CFG={ seconds:60, holes:6, pts:{ok:100,bad:-50,miss:-25}, bonus:[[1,5
   levels:[[20,6000],[40,5000],[60,4000]],   // [до якої секунди, скільки мс котик (і фраза) лишаються на екрані]
   gap:[1000,1500],                          // пауза між котиками, мс (після того, як попередній сховався)
   minLeft:3 };                              // новий котик не з'являється, якщо до кінця гри менше 3 с (щоб встигнути прочитати)
+const GAME_BUILD="r4 · котик 6/5/4 с · пауза 1–1,5 с";   // позначка збірки (показується на екрані правил, щоб було видно, яка версія запущена)
 const GAME_IMG={ idle:"cat_in_.jpg", hot:"hot_dog_cat.jpg", mad:"mad_cat.jpg" };
 
 /* Прозорий фон навколо котика: зовнішній білий фон JPG прибираємо під час показу (файли не змінюються) —
@@ -913,11 +918,11 @@ function empathyGame(){
     h("p",{style:"font-size:15px;line-height:1.55"},[
       document.createTextNode("З нірок вискакує котик і «відповідає клієнту». Прочитай фразу та вирішуй:"),
       h("br"),h("b",{text:"🌭 Емпатична"}),document.createTextNode(" — обери хот-дог і торкнись котика."),
-      h("br"),h("b",{text:"🩴 Неемпатична"}),document.createTextNode(" — обери капець і торкнись котика."),
+      h("br"),h("b",{text:"🥾 Неемпатична"}),document.createTextNode(" — обери чобіт («одягнути котику чобіт») і торкнись котика."),
       h("br"),document.createTextNode("Чим швидше реагуєш — тим більше балів. Гра триває "+GAME_CFG.seconds+" секунд.")])]);
   const pts=h("div",{class:"say",style:"font-size:14px;line-height:1.5",text:"Правильно +100 (+бонус за швидкість) · помилка −50 · пропуск −25"});
   const btn=h("button",{class:"btn",text:"Почати гру ▶",style:"margin-top:12px",onclick:()=>{ Sound.click(); runEmpathyGame(); }});
-  scene.append(el,taskCard("Допоможи Монокоту оцінити відповіді колег клієнтам."),rules,pts,h("div",{class:"spacer"}),btn);
+  scene.append(el,taskCard("Допоможи Монокоту оцінити відповіді колег клієнтам."),rules,pts,h("div",{class:"gbuild",text:"Версія гри: "+GAME_BUILD}),h("div",{class:"spacer"}),btn);
   loadGameImages();                                   // завантажуємо й готуємо зображення заздалегідь
 }
 
@@ -929,19 +934,19 @@ async function runEmpathyGame(){
   const timeEl=h("span",{class:"gt",text:"⏱ "+GAME_CFG.seconds}), scoreEl=h("span",{class:"gs",text:"⭐ 0"});
   const bar=h("i"), barW=h("div",{class:"gbar"},[bar]);
   const hud=h("div",{class:"ghud"},[timeEl,barW,scoreEl]);
-  const board=h("div",{class:"gboard"}), bubble=h("div",{class:"gbubble",style:"opacity:0"});
+  const board=h("div",{class:"gboard"});
   const cells=[];
   for(let i=0;i<GAME_CFG.holes;i++){
     const imgs={idle:h("img",{src:IM.idle,alt:"",draggable:"false"}),hot:h("img",{src:IM.hot,alt:"",draggable:"false",style:"opacity:0"}),mad:h("img",{src:IM.mad,alt:"",draggable:"false",style:"opacity:0"})};
     const stage=h("div",{class:"gstage"},[imgs.idle,imgs.hot,imgs.mad]), clip=h("div",{class:"gclip"},[stage]);
-    const cell=h("div",{class:"gcell"},[h("div",{class:"ghole"}),clip]);
+    const bub=h("div",{class:"gbubble"});                                   // фраза — частина самої нірки: має спільний життєвий цикл з котиком
+    const cell=h("div",{class:"gcell c"+(i%2)+" r"+Math.floor(i/2)},[h("div",{class:"ghole"}),clip,bub]);
     cell.addEventListener("pointerdown",e=>{ e.preventDefault(); onCat(i); });
-    board.append(cell); cells.push({cell,stage,clip,imgs,anims:[],fx:[]});
+    board.append(cell); cells.push({cell,stage,clip,imgs,bub,anims:[],fx:[]});
   }
-  board.append(bubble);
   const mkTool=(k,label,emoji)=>h("button",{class:"gtool",onclick:()=>arm(k)},[h("span",{class:"em",text:emoji}),h("span",{class:"tl",text:label})]);
-  const tHot=mkTool("hot","Пригостити хот-догом","🌭"), tSlip=mkTool("mad","Одягти капець","🩴");
-  const tools=h("div",{class:"gtools"},[tHot,tSlip]), hint=h("div",{class:"ghint",text:"Обери 🌭 або 🩴, потім торкнись котика"});
+  const tHot=mkTool("hot","Пригостити хот-догом","🌭"), tSlip=mkTool("mad","Одягти чобіт","🥾");
+  const tools=h("div",{class:"gtools"},[tHot,tSlip]), hint=h("div",{class:"ghint",text:"Обери 🌭 або 🥾, потім торкнись котика"});
   scene.append(hud,board,tools,hint);
   board.__api={G,spawn:(idx,type,phrase)=>spawn(idx,type,phrase),end:()=>endGame(),cells};
 
@@ -962,14 +967,13 @@ async function runEmpathyGame(){
     if(!bag.length){ const idx=src.map((_,i)=>i).sort(()=>Math.random()-.5); G.bags[type]=idx; }
     let k=G.bags[type].pop(); if(src[k]===G.lastPhrase&&G.bags[type].length){ const k2=G.bags[type].pop(); G.bags[type].unshift(k); k=k2; }   // не повторюємо ту саму фразу поспіль
     return src[k]; }
-  let bubAnims=[];
-  const fadeBubble=ms=>{ bubAnims.forEach(a=>{ try{a.cancel();}catch(_){} }); bubAnims=[bubble.animate([{opacity:1},{opacity:0}],{duration:ms,fill:"forwards"})]; };
-  function placeBubble(idx,text){
-    bubAnims.forEach(a=>{ try{a.cancel();}catch(_){} }); bubAnims=[];                  // прибираємо анімацію зникнення попередньої фрази
-    const c=cells[idx].cell, row=Math.floor(idx/2); bubble.textContent=text; bubble.className="gbubble"; bubble.style.opacity="1";
-    const ch=c.offsetHeight, top=c.offsetTop; const bh=bubble.offsetHeight||60;
-    bubble.style.top=(row===0? top+ch+4 : Math.max(0,top-bh-4))+"px";               // повністю поза коміркою: верхній ряд — фраза під котиком, інші — над ним
-    bubAnims=[bubble.animate([{transform:"scale(.92)",opacity:0},{transform:"scale(1)",opacity:1}],{duration:220,easing:"ease-out"})]; }
+  /* Фраза = клас "live" на нірці активного котика. Ніяких власних таймерів чи анімацій: видимість залежить лише від стану котика. */
+  function showPhrase(idx,text){ cells.forEach((c,k)=>{ if(k!==idx) c.cell.classList.remove("live"); }); const C=cells[idx]; C.bub.textContent=text; C.cell.classList.add("live"); }
+  function hidePhrase(){ cells.forEach(c=>c.cell.classList.remove("live")); }
+  function syncPhrase(){                                  // щокадру звіряємо з реальним станом: фраза видима тільки поки котик активний і не оброблений
+    const A=G.active, want=(A&&!A.resolved&&!G.over)?A.idx:-1;
+    cells.forEach((c,k)=>{ const on=c.cell.classList.contains("live"); if((k===want)!==on) c.cell.classList.toggle("live",k===want); });
+    if(want>=0&&cells[want].bub.textContent!==A.phrase) cells[want].bub.textContent=A.phrase; }
   function float(idx,text,cls){ const f=h("div",{class:"gfloat "+cls,text}); cells[idx].cell.append(f); setTimeout(()=>f.remove(),900); }
 
   function spawn(idx,type,phrase){
@@ -983,12 +987,12 @@ async function runEmpathyGame(){
     C.fx.forEach(a=>{ try{a.cancel();}catch(_){} }); C.fx=[]; C.imgs.idle.style.opacity=1; C.imgs.hot.style.opacity=0; C.imgs.mad.style.opacity=0; C.cell.classList.remove("ok","no");
     C.stage.style.visibility="visible";
     C.anims.forEach(a=>{ try{a.cancel();}catch(_){} }); C.anims=[run(C.stage,popKF,{duration:430,delay:POP_DELAY,easing:"ease-out"}),run(C.clip,popClip,{duration:430,delay:POP_DELAY,easing:"linear"})];
-    placeBubble(idx,phrase); setTimeout(()=>{ Sound.boing&&Sound.boing(); },POP_DELAY);
+    showPhrase(idx,phrase); setTimeout(()=>{ Sound.boing&&Sound.boing(); },POP_DELAY);
   }
   function hideCat(idx,after){
     const C=cells[idx]; C.anims.forEach(a=>{ try{a.cancel();}catch(_){} });
     C.anims=[run(C.stage,hideKF,{duration:320,easing:"ease-in"}),run(C.clip,hideClip,{duration:320,easing:"linear"})];
-    fadeBubble(200);
+    hidePhrase();                                           // котик починає ховатися — фраза зникає разом із ним
     setTimeout(()=>{ C.stage.style.visibility="hidden"; after&&after(); },340);
   }
   function setScore(){ scoreEl.textContent="⭐ "+Math.max(0,G.score); }
@@ -996,9 +1000,9 @@ async function runEmpathyGame(){
 
   function onCat(idx){
     const A=G.active; if(G.over||!A||A.idx!==idx||A.resolved) return;
-    if(!G.tool){ hint.textContent="Спершу обери 🌭 або 🩴 внизу"; tools.animate([{transform:"translateX(0)"},{transform:"translateX(-6px)"},{transform:"translateX(6px)"},{transform:"translateX(0)"}],{duration:260}); Sound.bad(); return; }
+    if(!G.tool){ hint.textContent="Спершу обери 🌭 або 🥾 внизу"; tools.animate([{transform:"translateX(0)"},{transform:"translateX(-6px)"},{transform:"translateX(6px)"},{transform:"translateX(0)"}],{duration:260}); Sound.bad(); return; }
     A.resolved=true;                                                          // більше жодних натискань по цьому котику
-    fadeBubble(160);
+    hidePhrase();                                                             // взаємодію завершено — фраза зникає
     const now=performance.now(), rt=Math.max(0,(now-A.t0)/1000), C=cells[idx];
     const right=(G.tool==="hot"&&A.type==="emp")||(G.tool==="mad"&&A.type==="non");
     G.times.push(rt);
@@ -1025,11 +1029,11 @@ async function runEmpathyGame(){
   }
 
   function endGame(){
-    if(G.over) return; G.over=true; cancelAnimationFrame(G.raf); document.removeEventListener("keydown",keyH);
+    if(G.over) return; G.over=true; cancelAnimationFrame(G.raf); document.removeEventListener("keydown",keyH); hidePhrase();
     const A=G.active; const fin=()=>finishGame(G); if(A&&!A.resolved){ A.resolved=true; hideCat(A.idx,fin); } else setTimeout(fin,A?340:0);
   }
   function frame(now){
-    if(G.over) return; const e=elapsed(now), left=GAME_CFG.seconds-e;
+    if(G.over) return; const e=elapsed(now), left=GAME_CFG.seconds-e; syncPhrase();
     timeEl.textContent="⏱ "+Math.max(0,Math.ceil(left)); bar.style.width=Math.min(100,e/GAME_CFG.seconds*100)+"%";
     if(left<=0){ endGame(); return; }
     const A=G.active;
