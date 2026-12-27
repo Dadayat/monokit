@@ -183,6 +183,32 @@
   .acap{text-align:center;font-weight:700;font-size:17px;min-height:52px;display:grid;place-items:center;margin:0}
   .acard{border-radius:24px;overflow:hidden;background:radial-gradient(circle at 50% 30%,#3b2d86,#1a1640 75%);box-shadow:0 12px 34px rgba(0,0,0,.45)}
   .ascene-svg{display:block;width:100%;height:auto}
+  /* політ котика на піці */
+  .vig.fly{background:#1b1640}
+  .fsky{position:absolute;inset:0;opacity:0;background:linear-gradient(180deg,#3d86f5 0%,#7cc0ff 48%,#d3efff 100%);transition:opacity 1.6s ease;z-index:0}
+  .fsun{position:absolute;right:9%;top:9%;width:58px;height:58px;border-radius:50%;z-index:1;background:radial-gradient(circle,#fffbe0 0%,#ffe45c 58%,#ffc928 100%);box-shadow:0 0 28px 12px rgba(255,220,90,.55);opacity:0;transform:scale(.55);transition:opacity 1.8s ease .5s,transform 1.8s cubic-bezier(.2,.8,.2,1) .5s}
+  .fsun::before{content:"";position:absolute;inset:-36px;border-radius:50%;background:repeating-conic-gradient(rgba(255,240,150,.5) 0 6deg,transparent 6deg 22deg);-webkit-mask:radial-gradient(circle,transparent 26%,#000 28%,transparent 70%);mask:radial-gradient(circle,transparent 26%,#000 28%,transparent 70%);animation:fspin 26s linear infinite}
+  @keyframes fspin{to{transform:rotate(360deg)}}
+  .fstars i{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;opacity:.9;z-index:1;animation:ftw 2.2s ease-in-out infinite;transition:opacity 2s}
+  @keyframes ftw{50%{opacity:.25;transform:scale(.6)}}
+  .vig.fly.go .fsky,.vig.fly.go .fsun{opacity:1} .vig.fly.go .fsun{transform:none} .vig.fly.go .fstars{opacity:0;transition:opacity 3s ease 1s}
+  .fcloud{position:absolute;left:100%;top:var(--t);width:var(--w);opacity:0;z-index:2;pointer-events:none;filter:drop-shadow(0 4px 0 rgba(150,195,255,.45));transition:opacity 1.2s ease;animation:fcl var(--d) linear var(--dl) infinite;animation-play-state:paused;will-change:transform}
+  .fcloud.near{z-index:4} .fcloud svg{display:block;width:100%;height:auto}
+  .vig.fly.go .fcloud{opacity:var(--o);animation-play-state:running}
+  @keyframes fcl{to{transform:translateX(calc(-1 * (var(--sw) + var(--w) + 10px)))}}
+  .fwind i{position:absolute;left:100%;top:var(--t);width:var(--w);height:2px;border-radius:2px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.9));z-index:2;opacity:0;animation:fcl2 var(--d) linear var(--dl) infinite;transition:opacity .8s}
+  @keyframes fcl2{to{transform:translateX(calc(-1 * (var(--sw) + var(--w) + 10px)))}}
+  .vig.fly.go .fwind i{opacity:.75} .vig.fly.go.land .fwind i{opacity:0}
+  .fcat{position:absolute;left:50%;top:52%;width:min(70%,270px);z-index:3;transform:translate(-50%,-50%);pointer-events:none}
+  .ftake{transform-origin:50% 60%}
+  .vig.fly.go .ftake{animation:ftk 1.3s cubic-bezier(.2,.9,.3,1.15) both}
+  @keyframes ftk{0%{transform:translate(-6%,22%) rotate(-9deg) scale(.9)}55%{transform:translate(2%,-8%) rotate(3deg) scale(1.03)}100%{transform:none}}
+  .fimg{display:block;width:100%;height:auto;animation:fbob 2.8s ease-in-out infinite;filter:drop-shadow(0 12px 10px rgba(30,40,100,.28))}
+  @keyframes fbob{0%,100%{transform:translateY(-6px) rotate(-1.8deg)}50%{transform:translateY(7px) rotate(1.8deg)}}
+  .fspark i{position:absolute;left:var(--x);top:var(--y);width:var(--s);height:var(--s);z-index:3;opacity:0;background:#fff7b0;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:fsp 1.8s ease-out var(--dl) infinite}
+  @keyframes fsp{0%{opacity:0;transform:translate(0,0) scale(.3)}20%{opacity:1}100%{opacity:0;transform:translate(-80px,var(--dy)) scale(1.1) rotate(90deg)}}
+  .vig.fly:not(.go) .fspark i{animation-play-state:paused}
+  @media (prefers-reduced-motion:reduce){ .fcloud,.fwind i,.fspark i,.fstars i,.fsun::before,.fimg,.vig.fly.go .ftake{animation:none!important} .fcloud{left:var(--sx,30%);opacity:var(--o)} .fwind,.fspark{display:none} }
   /* заставка пробудження */
   .wakestage{position:relative;width:100%;height:236px;flex:none;margin-top:2px}
   .wakestage .layer{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;transition:opacity .5s}
@@ -244,6 +270,22 @@ const Sound = (()=>{
     g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+d);
     o.connect(g).connect(c.destination); o.start(t); o.stop(t+d+.02);
   }
+  /* легкий вітер: приглушений шум із повільними поривами; плавно вмикається й вимикається */
+  let wind=null;
+  function windStart(){
+    if(!on||wind) return; const c=ac(); if(!c) return;
+    const len=c.sampleRate*2, buf=c.createBuffer(1,len,c.sampleRate), d=buf.getChannelData(0); let last=0;
+    for(let i=0;i<len;i++){ last=(last+.04*(Math.random()*2-1))/1.04; d[i]=last*3.2; }
+    const src=c.createBufferSource(); src.buffer=buf; src.loop=true;
+    const bp=c.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=520; bp.Q.value=.6;
+    const g=c.createGain(); g.gain.setValueAtTime(.0001,c.currentTime); g.gain.exponentialRampToValueAtTime(.07,c.currentTime+1.2);
+    const lfo=c.createOscillator(), lg=c.createGain(); lfo.frequency.value=.35; lg.gain.value=180; lfo.connect(lg); lg.connect(bp.frequency);
+    src.connect(bp); bp.connect(g); g.connect(c.destination); src.start(); lfo.start(); wind={src,g,lfo};
+  }
+  function windStop(fade=1){
+    const w=wind; wind=null; if(!w||!ctx) return; const t=ctx.currentTime, f=Math.max(.05,fade);
+    try{ w.g.gain.cancelScheduledValues(t); w.g.gain.setValueAtTime(Math.max(.0001,w.g.gain.value),t); w.g.gain.exponentialRampToValueAtTime(.0001,t+f); w.src.stop(t+f+.05); w.lfo.stop(t+f+.05); }catch(e){}
+  }
   return {
     click(){ tone(520,.07,"triangle",.12,780); },
     pop(){ tone(700,.12,"sine",.2,160); tone(1200,.05,"square",.04,300); },
@@ -253,8 +295,11 @@ const Sound = (()=>{
     purr(){ tone(180,.35,"sine",.08,230); tone(185,.35,"sine",.06,240,.1); },
     win(){ [523,659,784,1047].forEach((f,i)=>tone(f,.28,"triangle",.16,null,i*.11)); },
     wake(){ [392,523,659,784].forEach((f,i)=>tone(f,.22,"triangle",.12,null,i*.09)); tone(420,.4,"sine",.14,880,.45); },
+    takeoff(){ [392,494,587,784,988,1175].forEach((f,i)=>tone(f,.26,"triangle",.09,null,i*.075)); tone(180,.9,"sawtooth",.035,820); tone(1568,.5,"sine",.04,null,.45); },   // веселий «магічний зліт»
+    chime(){ const f=[1047,1319,1568][(Math.random()*3)|0]; tone(f,.45,"sine",.045); tone(f*1.5,.3,"sine",.02,null,.06); },                                          // ніжний дзвіночок, коли пролітає хмаринка
+    windStart,windStop,
     isOn:()=>on,
-    toggle(){ on=!on; try{localStorage.setItem("mk_sound",on?"1":"0");}catch(e){} if(on) this.click(); return on; },
+    toggle(){ on=!on; try{localStorage.setItem("mk_sound",on?"1":"0");}catch(e){} if(on) this.click(); else windStop(.1); return on; },
     unlock(){ ac(); }
   };
 })();
@@ -322,7 +367,7 @@ function h(tag,props={},kids=[]){ const e=document.createElement(tag);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let timers=[]; const later=(fn,ms)=>{ const t=setTimeout(fn,ms); timers.push(t); return t; };
 let onLeave=null;                                     // хук завершення сцени (зупиняє мінігру, якщо вийшли з екрана)
-function clearAll(){ timers.forEach(clearTimeout); timers=[]; if(onLeave) onLeave(); if(typeof stopVoice==="function") stopVoice(); }
+function clearAll(){ timers.forEach(clearTimeout); timers=[]; if(onLeave) onLeave(); if(typeof stopVoice==="function") stopVoice(); if(typeof Sound!=="undefined"&&Sound.windStop) Sound.windStop(.15); }
 function hearts(host,n=6){ for(let i=0;i<n;i++){ const x=h("div",{class:"heart",text:["❤️","💜","💖"][i%3],style:`left:${25+Math.random()*50}%;top:${30+Math.random()*30}%;animation-delay:${i*.1}s`}); host.append(x); setTimeout(()=>x.remove(),1700); } }
 function confetti(){ const cols=["#6c5ce7","#8b7cf6","#e63946","#ffc857","#2ecc8f","#ff8fa3"]; for(let i=0;i<40;i++){ const c=h("div",{class:"confetti",style:`left:${Math.random()*100}%;background:${cols[i%cols.length]};animation-duration:${2+Math.random()*2}s;animation-delay:${Math.random()*.6}s`}); $("#app").append(c); setTimeout(()=>c.remove(),4800); } }
 function heroEl(tag,mood,cls){ const cat=catEl(mood,cls); return {cat, el:h("div",{class:"hero"},[tag?h("div",{class:"tag",text:tag}):null,cat])}; }
@@ -886,28 +931,30 @@ const GAME_CFG={ seconds:60, holes:6, pts:{ok:100,bad:-50,miss:-25}, bonus:[[1,5
 const GAME_BUILD="r4 · котик 6/5/4 с · пауза 1–1,5 с";   // позначка збірки (показується на екрані правил, щоб було видно, яка версія запущена)
 const GAME_IMG={ idle:"cat_in_.jpg", hot:"hot_dog_cat.jpg", mad:"mad_cat.jpg" };
 
-/* Прозорий фон навколо котика: зовнішній білий фон JPG прибираємо під час показу (файли не змінюються) —
-   інакше білий квадрат закривав би нору, коли котик виїжджає. Біле хутро всередині контуру лишається. */
+/* Прозорий фон навколо малюнка: зовнішній білий фон прибираємо під час показу (файли не змінюються).
+   Біле хутро всередині контуру лишається. Пропорції зберігаються (S — ширина результату). */
+async function cutWhite(src,S=560){
+  try{
+    const im=new Image(); im.src=src; await im.decode();
+    const W=S, H=Math.round(S*im.naturalHeight/im.naturalWidth), c=document.createElement("canvas"); c.width=W; c.height=H;
+    const x=c.getContext("2d",{willReadFrequently:true}); x.drawImage(im,0,0,W,H);
+    const id=x.getImageData(0,0,W,H), d=id.data, bg=new Uint8Array(W*H), st=[];
+    const isBg=i=>Math.min(d[i*4],d[i*4+1],d[i*4+2])>=236;
+    const seed=i=>{ if(!bg[i]&&isBg(i)){ bg[i]=1; st.push(i); } };
+    for(let k=0;k<W;k++){ seed(k); seed((H-1)*W+k); } for(let k=0;k<H;k++){ seed(k*W); seed(k*W+W-1); }
+    while(st.length){ const p=st.pop(), px=p%W; for(const q of [p-1,p+1,p-W,p+W]){ if(q<0||q>=W*H||bg[q]) continue; if((q===p-1&&px===0)||(q===p+1&&px===W-1)) continue; if(isBg(q)){ bg[q]=1; st.push(q);} } }
+    for(let i=0;i<W*H;i++){ if(bg[i]) d[i*4+3]=0; }
+    for(let i=0;i<W*H;i++){ if(bg[i]) continue; let near=false;                                       // м'яке згладжування по краю
+      for(const q of [i-1,i+1,i-W,i+W]){ if(q>=0&&q<W*H&&bg[q]){ near=true; break; } }
+      if(near){ const m=Math.min(d[i*4],d[i*4+1],d[i*4+2]); if(m>150) d[i*4+3]=Math.max(0,Math.round(255*(236-m)/86)); } }
+    x.putImageData(id,0,0);
+    return await new Promise(res=>c.toBlob(b=>res(URL.createObjectURL(b)),"image/png"));
+  }catch(e){ return src; }                 // якщо щось пішло не так — показуємо оригінал як є
+}
 let gameImgCache=null;
 function loadGameImages(){
   if(gameImgCache) return gameImgCache;
-  const cut=async(src)=>{
-    try{
-      const im=new Image(); im.src=src; await im.decode();
-      const S=560, c=document.createElement("canvas"); c.width=c.height=S; const x=c.getContext("2d",{willReadFrequently:true}); x.drawImage(im,0,0,S,S);
-      const id=x.getImageData(0,0,S,S), d=id.data, bg=new Uint8Array(S*S), st=[];
-      const isBg=i=>Math.min(d[i*4],d[i*4+1],d[i*4+2])>=236;
-      for(let k=0;k<S;k++){ for(const i of [k,(S-1)*S+k,k*S,k*S+S-1]) if(!bg[i]&&isBg(i)){ bg[i]=1; st.push(i);} }
-      while(st.length){ const p=st.pop(), px=p%S; for(const q of [p-1,p+1,p-S,p+S]){ if(q<0||q>=S*S||bg[q]) continue; if((q===p-1&&px===0)||(q===p+1&&px===S-1)) continue; if(isBg(q)){ bg[q]=1; st.push(q);} } }
-      for(let i=0;i<S*S;i++){ if(bg[i]) d[i*4+3]=0; }
-      for(let i=0;i<S*S;i++){ if(bg[i]) continue; const px=i%S, py=(i/S)|0; let near=false;       // м'яке згладжування по краю
-        for(const q of [i-1,i+1,i-S,i+S]){ if(q>=0&&q<S*S&&bg[q]){ near=true; break; } }
-        if(near){ const m=Math.min(d[i*4],d[i*4+1],d[i*4+2]); if(m>150) d[i*4+3]=Math.max(0,Math.round(255*(236-m)/86)); } }
-      x.putImageData(id,0,0);
-      return await new Promise(res=>c.toBlob(b=>res(URL.createObjectURL(b)),"image/png"));
-    }catch(e){ return src; }              // якщо щось пішло не так — показуємо оригінал як є
-  };
-  gameImgCache=Promise.all([cut(GAME_IMG.idle),cut(GAME_IMG.hot),cut(GAME_IMG.mad)]).then(([idle,hot,mad])=>({idle,hot,mad}));
+  gameImgCache=Promise.all([cutWhite(GAME_IMG.idle),cutWhite(GAME_IMG.hot),cutWhite(GAME_IMG.mad)]).then(([idle,hot,mad])=>({idle,hot,mad}));
   return gameImgCache;
 }
 
@@ -1109,19 +1156,57 @@ function evening(){
   scene.append(el,taskCard("Зміна закінчилась! Обери, як Монокіт відсвяткує успішний день."),
     h("div",{class:"evening"},EVENING.map((o,i)=>h("button",{class:"choice",style:`animation-delay:${i*80}ms`,text:o.e+" "+o.t,onclick:()=>vignette(o)}))));
 }
+/* ---------- політ котика на піці: небо, хмаринки, сонце — на фоні; котик і піца лишаються цілісним малюнком на передньому плані ---------- */
+const CLOUD_SVG='<svg viewBox="0 0 130 64" aria-hidden="true"><g fill="#fff"><circle cx="32" cy="40" r="20"/><circle cx="56" cy="27" r="25"/><circle cx="84" cy="33" r="22"/><circle cx="104" cy="42" r="16"/><rect x="26" y="40" width="88" height="20" rx="10"/></g></svg>';
+function buildFlight(stage){
+  stage.classList.add("fly"); stage.textContent="";
+  const sw=stage.clientWidth||418, k=sw/418, rnd=(a,b)=>a+Math.random()*(b-a);
+  const stars=h("div",{class:"fstars"},Array.from({length:16},()=>h("i",{style:`left:${rnd(4,96).toFixed(1)}%;top:${rnd(4,46).toFixed(1)}%;animation-delay:${rnd(0,2).toFixed(2)}s`})));
+  const cloud=(cls,w,top,dur,dl,op)=>{ const e=h("div",{class:"fcloud "+cls,style:`--w:${Math.round(w*k)}px;--t:${top.toFixed(1)}%;--d:${dur.toFixed(1)}s;--dl:${dl.toFixed(1)}s;--o:${op};--sw:${sw}px;--sx:${rnd(8,70).toFixed(0)}%`}); e.innerHTML=CLOUD_SVG; return e; };
+  const clouds=[];
+  for(let i=0;i<5;i++) clouds.push(cloud("far",rnd(60,95),rnd(4,34),rnd(20,28),-rnd(0,24),.6));      // далекі: малі, повільні
+  for(let i=0;i<4;i++) clouds.push(cloud("mid",rnd(105,150),rnd(14,64),rnd(11,16),-rnd(0,15),.9));   // середні
+  for(let i=0;i<3;i++) clouds.push(cloud("near",rnd(170,230),rnd(72,92),rnd(6.5,9),-rnd(0,9),.97));   // близькі: великі, швидкі, внизу
+  clouds.push(cloud("near",rnd(110,140),rnd(34,52),rnd(7,9),-4,.32));                                  // легка хмарна димка попереду котика
+  const wind=h("div",{class:"fwind"},Array.from({length:8},()=>h("i",{style:`--t:${rnd(10,88).toFixed(1)}%;--w:${Math.round(rnd(40,110)*k)}px;--d:${rnd(.8,1.5).toFixed(2)}s;--dl:-${rnd(0,1.4).toFixed(2)}s;--sw:${sw}px`})));
+  const spark=h("div",{class:"fspark"},Array.from({length:11},()=>h("i",{style:`--x:${rnd(14,36).toFixed(1)}%;--y:${rnd(48,78).toFixed(1)}%;--s:${Math.round(rnd(8,16))}px;--dy:${Math.round(rnd(-26,30))}px;--dl:-${rnd(0,1.8).toFixed(2)}s`})));
+  const img=h("img",{class:"fimg",alt:"",draggable:"false"});
+  const cat=h("div",{class:"fcat"},[h("div",{class:"ftake"},[img])]);
+  stage.append(h("div",{class:"fsky"}),h("div",{class:"fsun"}),stars,...clouds.filter(c=>!c.classList.contains("near")),wind,cat,spark,...clouds.filter(c=>c.classList.contains("near")));
+  return img;
+}
+
 function vignette(o){
   scene.textContent=""; scene.scrollTop=0; state.evening=o.e+" "+o.t; Sound.click();
   const stage=h("div",{class:"vig "+o.id}); const cap=h("div",{class:"say good",text:"…"}); const btn=nextBtn("Отримати бейдж 🏅",next);
   const media=(CONFIG.evening||{})[o.id];
   let catNode=null;
-  if(media){                                   // власна картинка / відео з assets
+  const FLY=!!media&&o.id==="pizza";           // готове зображення піци → політ на тлі неба (замість звичайного показу картинки)
+  const replay=FLY?h("button",{class:"btn ghost",text:"Політати ще раз 🍕",style:"display:none;margin-top:10px",onclick:()=>{ Sound.click(); startFlight(); }}):null;
+  if(FLY){ /* сцена польоту будується нижче, після додавання у DOM */ }
+  else if(media){                              // власна картинка / відео з assets
     const m=/\.(mp4|webm)$/i.test(media)?h("video",{src:media,class:"vmedia",loop:"",playsinline:""}):h("img",{src:media,class:"vmedia",alt:""});
     if(m.tagName==="VIDEO"){ m.muted=true; m.autoplay=true; m.play&&m.play().catch(()=>{}); }
     stage.append(m);
   } else { catNode=catEl(o.mood,"big"); stage.append(catNode); }
-  scene.append(h("div",{class:"hero"},[h("div",{class:"tag",text:"Вечірній чил · "+o.t})]),stage,cap,h("div",{class:"spacer"}),btn);
-  const finish=()=>{ cap.textContent=o.cap; Sound.win(); hearts(stage,8); btn.style.display="block"; later(()=>btn.scrollIntoView({behavior:"smooth",block:"nearest"}),200); };
-  if(media){                                  // є власна картинка/відео — лише підпис, серця і звук
+  scene.append(h("div",{class:"hero"},[h("div",{class:"tag",text:"Вечірній чил · "+o.t})]),stage,cap,h("div",{class:"spacer"}),...(replay?[replay]:[]),btn);
+  const finish=()=>{ cap.textContent=o.cap; Sound.win(); hearts(stage,8); btn.style.display="block"; if(replay) replay.style.display="block"; later(()=>btn.scrollIntoView({behavior:"smooth",block:"nearest"}),200); };
+  let ftimers=[]; const ft=(fn,ms)=>{ const id=setTimeout(fn,ms); ftimers.push(id); timers.push(id); return id; };
+  let flightImg=null;
+  function startFlight(){                      // запуск (і повторний запуск) польоту
+    ftimers.forEach(clearTimeout); ftimers=[]; Sound.windStop&&Sound.windStop(.1);
+    stage.classList.remove("go","land"); btn.style.display="none"; if(replay) replay.style.display="none";
+    cap.textContent="Піца приїхала! 🛵";
+    ft(()=>{ stage.classList.add("go"); Sound.takeoff(); },650);     // фон плавно змінюється на небо, котик злітає
+    ft(()=>{ Sound.windStart(); },1500);                                                      // тихий вітер
+    [2700,4200,5500].forEach(t=>ft(()=>Sound.chime(),t));                                      // дзвіночки, коли пролітають хмаринки
+    ft(()=>{ stage.classList.add("land"); Sound.windStop(1.1); },6900);                       // вітер і смужки швидкості плавно стихають
+    ft(finish,7800);                                                                          // фінальний підпис (існуючий) і кнопки
+  }
+  if(FLY){
+    flightImg=buildFlight(stage);
+    cutWhite(media,700).then(async url=>{ flightImg.src=url; try{ await flightImg.decode(); }catch(_){} startFlight(); });   // малюнок піци без білого фону (файл не змінюється), потім політ
+  } else if(media){                           // є власна картинка/відео — лише підпис, серця і звук
     cap.textContent={pizza:"Піца приїхала! 🛵",belly:"Монокіт розвалився на дивані…",memes:"Скролимо меми…"}[o.id];
     if(o.id==="belly") for(let i=0;i<4;i++) later(()=>{ Sound.purr(); hearts(stage,3); },i*650);
     if(o.id==="pizza") later(()=>Sound.pop(),900);
