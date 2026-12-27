@@ -156,6 +156,7 @@
   .vover.show{opacity:1}
   .vbox{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
   .clip{width:100%;height:100%;object-fit:contain;background:var(--bg);display:block}
+  .vcard .clip{height:auto;background:#000}
   /* програмні мультиплікаційні сцени */
   .ascene{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom))}
   .acap:empty{visibility:hidden}
@@ -207,7 +208,7 @@ const CONFIG = {
   callAudio: "call.mp3",
   // Відеоанімації з котиком. Формат: MP4 (H.264 + AAC), вертикальне 9:16 (напр. 720×1280), фон кадру #121212.
   // Можна додати WebM першим у списку: ["wake.webm","wake.mp4"]. Якщо файлу немає, гра працює як раніше (без відео).
-  videos: { wake:["wake.mp4"], shift:["shift.mp4"] },
+  videos: { wake:["wake_up_cat.mp4"], shift:["start_work_day.mp4"] },
   // Вечір: свої картинки або відео (png/jpg/gif/mp4/webm). Порожньо = анімація з котиком та емодзі.
   evening: { pizza:"pizza.png", belly:"belly.jpg", memes:"mem.jpg" }
 };
@@ -325,19 +326,22 @@ function prepareClip(key){
     so.onerror=()=>{ if(++bad>=srcs.length){ v.dataset.failed="1"; v.dispatchEvent(new Event("clipfail")); } }; v.append(so); });
   $("#vpre").append(v); Clips[key]=v; v.load(); return v;
 }
-function playClip(key,done,fallback){
+function playClip(key,done,fallback,opts={}){
   const v=prepareClip(key);
   if(!v||v.dataset.failed){ fallback(); return; }
-  let st="wait", guard=null, startT=null;
-  const over=h("div",{class:"vover"}), box=h("div",{class:"vbox"}); over.append(box); $("#app").append(over); box.append(v);
-  const cleanup=()=>{ clearTimeout(guard); clearTimeout(startT); v.onplaying=v.onended=v.onerror=null; v.removeEventListener("clipfail",fail); v.pause(); };
+  let st="wait", guard=null, startT=null, holdT=null, ending=false;
+  const over=h("div",{class:"vover"}), wrap=h("div",{class:"ascene"}), cap=h("div",{class:"say acap"}), card=h("div",{class:"acard vcard"});
+  wrap.append(cap,card); over.append(wrap); $("#app").append(over); card.append(v);
+  const cleanup=()=>{ clearTimeout(guard); clearTimeout(startT); clearTimeout(holdT); v.onplaying=v.onended=v.onerror=null; v.removeEventListener("clipfail",fail); v.pause(); };
   const release=()=>{ over.classList.remove("show"); setTimeout(()=>{ try{ v.currentTime=0; }catch(e){} $("#vpre").append(v); over.remove(); },420); };
   function fail(){ if(st==="end"||st==="fail") return; const was=st; st="fail"; cleanup();
     if(was==="wait"){ over.remove(); $("#vpre").append(v); fallback(); } else { done(); release(); } }
   function finish(){ if(st!=="play") return; st="end"; cleanup(); done(); release(); }
-  v.addEventListener("clipfail",fail); v.onerror=fail; v.onended=finish;
+  function ended(){ if(st!=="play"||ending) return; ending=true; clearTimeout(guard);          // відео закінчилось: за потреби показуємо підпис і трохи затримуємось
+    if(opts.caption){ cap.textContent=opts.caption; if(opts.fx) opts.fx(); holdT=setTimeout(finish,opts.hold||1800); } else finish(); }
+  v.addEventListener("clipfail",fail); v.onerror=fail; v.onended=ended;
   v.onplaying=()=>{ if(st!=="wait") return; st="play"; clearTimeout(startT); over.classList.add("show");
-    const left=isFinite(v.duration)?Math.max(0,v.duration-v.currentTime):10; guard=setTimeout(finish,(left+1.5)*1000); };
+    const left=isFinite(v.duration)?Math.max(0,v.duration-v.currentTime):10; guard=setTimeout(ended,(left+1.5)*1000); };
   startT=setTimeout(fail,6000);
   try{ v.currentTime=0; }catch(e){}
   v.muted=!Sound.isOn();                       // звук відео поважає кнопку 🔊/🔇
@@ -777,7 +781,7 @@ function morning(){
     {e:"⏰",n:"Гучний будильник",ok:false,hint:"Він і так вже продзвенів!"}];
   let got=0; const say=h("div",{class:"say",text:"Мррр… ще трохи сонний 😴"});
   const counter=h("span",{class:"count",text:"0/3"});
-  const btn=nextBtn("Погнали на зміну! 🚀",()=>{ btn.disabled=true; playClip("shift",next,()=>playScene(buildShift,next,state.name)); });   // відео → після завершення екран 2
+  const btn=nextBtn("Погнали на зміну! 🚀",()=>{ btn.disabled=true; playClip("shift",next,()=>playScene(buildShift,next,state.name),{caption:"Котик готовий до зміни!",hold:1800,fx:()=>Sound.win()}); });   // відео → після завершення екран 2
   const grid=h("div",{class:"grid"});
   ITEMS.sort(()=>Math.random()-.5).forEach(it=>{
     const b=h("button",{class:"item"},[h("span",{class:"em",text:it.e}),h("span",{class:"nm",text:it.n})]);
