@@ -182,6 +182,7 @@
   .bpic{background:#f2f2ff;border-radius:18px;overflow:hidden;margin:6px auto 4px;display:flex;justify-content:center;align-items:center;max-width:100%}
   .bpic img{display:block;max-width:100%;max-height:210px;width:auto;height:auto;object-fit:contain}
   .evid{display:block;width:100%;height:auto;max-height:340px;object-fit:contain;background:#000}
+  .vcard{aspect-ratio:16/9;background:#000} .vcard .evid{height:100%;max-height:none} .vcard.vload{visibility:hidden}
   /* заставка пробудження */
   .wakestage{position:relative;width:100%;height:236px;flex:none;margin-top:2px}
   .wakestage .layer{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;transition:opacity .5s}
@@ -1112,7 +1113,15 @@ const EVENING=[
   {id:"pizza",e:"🍕",t:"Замовити піцу",mood:"idle",cap:"Монокіт на піці — як король на троні 🍕😎"},
   {id:"belly",e:"🧶",t:"Погладити пузико",mood:"happy",cap:"Мррр… Пузико — це святе. Монокіт мурчить на весь штаб 💜"},
   {id:"memes",e:"📱",t:"Подивитися меми з котами",mood:"laugh",cap:"Ха-ха-ха! Монокіт впізнав у меме самого себе 😹"}];
+const EV={};                                                        // відео вечора, завантажені наперед (кеш)
+function makeEveningVideo(id){
+  const src=(CONFIG.evening||{})[id]; if(!src) return null;
+  const v=h("video",{class:"evid",preload:"auto"}); v.setAttribute("playsinline",""); v.playsInline=true; v.disablePictureInPicture=true;
+  v.src=src; v.load(); return v;
+}
+function prepEvening(id){ if(EV[id]) return; const v=makeEveningVideo(id); if(!v) return; $("#vpre").append(v); EV[id]=v; }   // у прихований контейнер: вантажиться, але не видно
 function evening(){
+  Object.keys(CONFIG.evening||{}).forEach(prepEvening);               // відео починають вантажитися одразу, щоб стартувати миттєво після натискання
   const {el}=heroEl("Вечірній чил","rest","small");
   scene.append(el,taskCard("Зміна закінчилась! Обери, як Монокіт відсвяткує успішний день."),
     h("div",{class:"evening"},EVENING.map((o,i)=>h("button",{class:"choice",style:`animation-delay:${i*80}ms`,text:o.e+" "+o.t,onclick:()=>vignette(o)}))));
@@ -1123,19 +1132,20 @@ const EVENING_CAP={pizza:"Піца приїхала! 🛵",belly:"Монокіт
 function vignette(o){
   scene.textContent=""; scene.scrollTop=0; state.evening=o.e+" "+o.t; Sound.click();
   const src=(CONFIG.evening||{})[o.id], still=(CONFIG.eveningStill||{})[o.id];
-  const cap=h("div",{class:"say good",text:EVENING_CAP[o.id]||"…"}), btn=nextBtn("Отримати бейдж 🏅",next), card=h("div",{class:"acard"});
+  const cap=h("div",{class:"say good",text:EVENING_CAP[o.id]||"…"}), btn=nextBtn("Отримати бейдж 🏅",next), card=h("div",{class:"acard vcard vload"});
   scene.append(h("div",{class:"hero"},[h("div",{class:"tag",text:"Вечірній чил · "+o.t})]),card,cap,h("div",{class:"spacer"}),btn);
   let done=false, guard=null, started=false;
   const finish=()=>{ if(done) return; done=true; clearTimeout(guard); cap.textContent=o.cap; btn.style.display="block"; later(()=>btn.scrollIntoView({behavior:"smooth",block:"nearest"}),200); };
-  const showStill=()=>{ if(done||card.dataset.still) return; card.dataset.still="1"; clearTimeout(guard); card.textContent="";
-    if(still) card.append(h("img",{class:"evid",src:still,alt:"",style:"background:#fff"})); later(finish,1800); };
+  const showStill=()=>{ if(done||card.dataset.still) return; card.dataset.still="1"; clearTimeout(guard); card.textContent=""; card.classList.remove("vload");   // тільки якщо відео справді не вдалося відтворити
+    if(still) card.append(h("img",{class:"evid",src:still,alt:"",style:"background:#fff"})); EV[o.id]=null; later(finish,1800); };
   if(!src){ showStill(); return; }
-  const v=h("video",{class:"evid",preload:"auto"}); v.setAttribute("playsinline",""); v.playsInline=true; v.disablePictureInPicture=true; if(still) v.poster=still;
+  let v=EV[o.id]; if(!v){ v=makeEveningVideo(o.id); }              // зазвичай уже завантажене наперед
+  EV[o.id]=null; card.append(v);                                    // без обкладинки (poster): першою на екрані з'являється сама відео-картинка
+  try{ v.currentTime=0; }catch(_){}
   v.onended=finish; v.onerror=showStill;
-  v.onplaying=()=>{ started=true; clearTimeout(guard); const left=isFinite(v.duration)?Math.max(0,v.duration-v.currentTime):8; guard=setTimeout(finish,(left+1.5)*1000); };
+  v.onplaying=()=>{ started=true; clearTimeout(guard); card.classList.remove("vload"); const left=isFinite(v.duration)?Math.max(0,v.duration-v.currentTime):8; guard=setTimeout(finish,(left+1.5)*1000); };
   guard=setTimeout(()=>{ if(!started){ try{v.pause();}catch(_){} showStill(); } },7000);
-  v.src=src; card.append(v);
-  v.muted=!Sound.isOn();                                       // звук відео слухається кнопки 🔊/🔇
+  v.muted=!Sound.isOn();                                           // звук відео слухається кнопки 🔊/🔇
   const pr=v.play(); if(pr&&pr.catch) pr.catch(()=>{ v.muted=true; const q=v.play(); if(q&&q.catch) q.catch(showStill); });   // автоплей зі звуком заблоковано — пробуємо без звуку
   onLeave=()=>{ try{v.pause();}catch(_){} clearTimeout(guard); done=true; onLeave=null; };
 }
